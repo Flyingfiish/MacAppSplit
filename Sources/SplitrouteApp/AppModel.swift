@@ -70,6 +70,9 @@ final class AppModel {
     var unhealthy: Set<String> = []
     /// Подряд удачных (>0) или неудачных (<0) проверок выхода.
     @ObservationIgnored var healthStreak: [String: Int] = [:]
+    /// Выбранный в Tailscale exit node: пока он есть, Tailscale — выход в интернет, как VPN-приложение.
+    var tailscaleExit: TailscaleStatus.ExitNode?
+    @ObservationIgnored var tailscaleCheckedAt: Date?
     /// Что сейчас выбрал «Авто» (тег выхода).
     var autoNow: String?
     /// Замер скорости: результаты по id выхода и какой выход меряется сейчас.
@@ -241,6 +244,7 @@ final class AppModel {
             switchScenario(forNetwork: snap.signature)
         }
         if vpnServices != snap.services { vpnServices = snap.services }
+        await refreshTailscale(force: previousServices != snap.services)
         if physicalInterface != snap.environment.physicalInterface { physicalInterface = snap.environment.physicalInterface }
         var env = snap.environment
         env.unhealthy = unhealthy                       // живость выходов знает только приложение
@@ -273,10 +277,11 @@ final class AppModel {
         profile.setRoute(AppRoute(bundleID: id, name: "Splitroute", path: Bundle.main.bundlePath, exitID: tunnel.id))
     }
 
-    /// Каждый VPN-сервис из Системных настроек (кроме Tailscale) доступен как выход.
+    /// Каждый VPN-сервис из Системных настроек доступен как выход. Tailscale — когда в нём выбран
+    /// exit node (или он уже был выходом: тогда не пропадает, а «не отвечает», пока узел выключен).
     private func ensureVPNExits() {
         var p = profile
-        for s in vpnServices where !s.isMesh {
+        for s in vpnServices where countsAsVPN(s) || p.exits.contains(where: { $0.kind == .vpnApp(serviceID: s.id) }) {
             if let i = p.exits.firstIndex(where: { $0.kind == .vpnApp(serviceID: s.id) }) {
                 if p.exits[i].name != s.name { p.exits[i].name = s.name }
             } else {
@@ -284,6 +289,23 @@ final class AppModel {
             }
         }
         if p != profile { profile = p }
+    }
+
+    /// Tailscale без exit node — только своя сеть, не выход в интернет.
+    func countsAsVPN(_ s: VPNServiceInfo) -> Bool { !s.isMesh || tailscaleExit != nil }
+
+    func isTailscale(_ exit: Exit) -> Bool { vpnService(for: exit)?.isMesh == true }
+
+    /// Спросить у Tailscale выбранный exit node — раз в 15 с или сразу, если сменились VPN-сервисы.
+    private func refreshTailscale(force: Bool) async {
+        guard vpnServices.contains(where: { $0.isMesh && $0.isConnected }) else {
+            if tailscaleExit != nil { tailscaleExit = nil }
+            return
+        }
+        if !force, let at = tailscaleCheckedAt, Date().timeIntervalSince(at) < 15 { return }
+        tailscaleCheckedAt = Date()
+        let node = await Task.detached(priority: .utility) { TailscaleStatus.read() }.value
+        if node != tailscaleExit { tailscaleExit = node }
     }
 
     // MARK: Выходы
@@ -337,6 +359,12 @@ final class AppModel {
         case .block: return L("Трафик отклонён")
         case .vpnApp:
             guard let s = vpnService(for: exit) else { return L("VPN-приложение · не найдено") }
+            if s.isMesh, s.isConnected {
+                guard let node = tailscaleExit else { return L("Exit node не выбран — включите его в Tailscale") }
+                if !node.online { return L("Exit node \(node.hostName) офлайн · ") + fallbackNote(for: exit) }
+                if unhealthy.contains(exit.id) { return L("Не отвечает · ") + fallbackNote(for: exit) }
+                return L("Tailscale · exit node \(node.hostName)")
+            }
             if unhealthy.contains(exit.id) { return L("Не отвечает · ") + fallbackNote(for: exit) }
             if let iface = s.interface { return L("VPN-приложение · \(iface)") }
             return L("Отключён · ") + fallbackNote(for: exit)
@@ -593,6 +621,12 @@ final class AppModel {
         guard let api else { return }
         var results: [String: Int?] = [:]
         for exit in tunnelExits where isPresent(exit) {
+            // Tailscale без рабочего exit node в интернет не выпустит — не пингуем, сразу «не отвечает».
+            if isTailscale(exit), tailscaleExit?.online != true {
+                results[exit.id] = .some(nil)
+                pings[exit.id] = nil
+                continue
+            }
             let ms = try? await api.delay(tag: exit.tag)
             results[exit.id] = ms
             pings[exit.id] = ms

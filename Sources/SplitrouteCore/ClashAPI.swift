@@ -3,7 +3,7 @@ import Foundation
 /// Версия протокола между приложением и root-helper'ом. Повышается, только когда меняется то,
 /// что делает helper (сборка конфига, команды, версия sing-box) — тогда приложение попросит обновить компонент.
 public enum HelperProtocol {
-    public static let version = 8
+    public static let version = 10
 }
 
 /// Пути, общие для приложения и root-helper'а.

@@ -71,7 +71,7 @@ extension AppModel {
     func notifyVPNChanges(from old: [VPNServiceInfo], to new: [VPNServiceInfo]) {
         guard enabled, !old.isEmpty else { return }       // первый опрос после запуска — не событие
         let wasUp = Dictionary(old.map { ($0.id, $0.isConnected) }, uniquingKeysWith: { a, _ in a })
-        for s in new where !s.isMesh {
+        for s in new where countsAsVPN(s) {
             guard let before = wasUp[s.id], before != s.isConnected,
                   let exit = profile.exits.first(where: { $0.kind == .vpnApp(serviceID: s.id) }), isUsed(exit)
             else { continue }

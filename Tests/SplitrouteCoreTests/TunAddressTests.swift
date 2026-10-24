@@ -24,9 +24,15 @@ struct TunAddressTests {
         #expect(ConfigBuilder.chooseTunAddress(occupied: [(ip("198.18.0.1"), 30)]) == "198.18.0.1/30")
     }
 
-    @Test func dnsFollowsTun() {
-        #expect(ConfigBuilder.dnsAddress(forTun: "198.18.0.1/30") == "198.18.0.2")
-        #expect(ConfigBuilder.dnsAddress(forTun: "198.19.254.1/30") == "198.19.254.2")
+    @Test func dnsOutsideTunSubnet() {
+        // Tailscale с exit node уводит подсеть TUN (198.18.0.0/30) к себе — DNS должен быть вне её.
+        #expect(ConfigBuilder.dnsAddress(forTun: "198.18.0.1/30") == "198.18.0.6")
+        #expect(ConfigBuilder.dnsAddress(forTun: "198.19.254.1/30") == "198.19.254.6")
+    }
+
+    @Test func dnsNeighbourMustBeFree() {
+        // Чужая сеть задевает только соседнюю /30, где живёт DNS, — кандидат тоже занят.
+        #expect(ConfigBuilder.chooseTunAddress(occupied: [(ip("198.18.0.5"), 30)]) == "198.19.254.1/30")
     }
 
     @Test func configUsesChosenAddress() {
@@ -34,5 +40,7 @@ struct TunAddressTests {
         let config = ConfigBuilder(profile: Profile(), environment: env, options: ConfigOptions(apiSecret: "s")).build()
         guard case .array(let inbounds)? = config["inbounds"] else { Issue.record("no inbounds"); return }
         #expect(inbounds.first?["address"] == .array(["198.19.254.1/30"]))
+        // Стек system ходит через адрес в подсети TUN, которую забирает Tailscale с exit node.
+        #expect(inbounds.first?["stack"] == "gvisor")
     }
 }

@@ -71,16 +71,17 @@ public struct ConfigBuilder: Sendable {
     /// целиком), и тогда маршруты через «наш» 198.18.0.1 уходят в чужой туннель — весь трафик мимо Splitroute.
     public static let tunCandidates = ["198.18.0.1/30", "198.19.254.1/30", "203.0.113.1/30", "192.0.2.1/30"]
     public static let tunAddress6 = "fdfe:dcba:9876::1/126"
-    /// DNS ядра внутри TUN: следующий адрес после tunAddress4; sing-box перехватывает запросы к нему.
-    public static let tunDNS = "198.18.0.2"
+    /// DNS ядра для системы: в соседней /30 после TUN, а не в его подсети. Tailscale с exit node
+    /// (без «Allow LAN access») забирает себе подсети всех интерфейсов, и наша /30 тоже уходит в utun Tailscale;
+    /// адрес вне её идёт в TUN общими маршрутами. sing-box перехватывает DNS по протоколу, адрес любой.
+    public static let tunDNS = "198.18.0.6"
 
-    /// DNS ядра внутри TUN — следующий адрес после адреса TUN.
     public static func dnsAddress(forTun tun: String) -> String {
         guard let (addr, _) = parseCIDR(tun) else { return tunDNS }
-        return formatIPv4(addr + 1)
+        return formatIPv4((addr & ~UInt32(3)) + 6)
     }
 
-    /// Первый адрес-кандидат, не пересекающийся с чужими интерфейсами. Свой TUN (тот же адрес, /30) —
+    /// Первый адрес-кандидат, чья /29 (TUN и DNS) не пересекается с чужими интерфейсами. Свой TUN (тот же адрес, /30) —
     /// не помеха: так адрес не прыгает при каждом пересчёте. Свободный свой — в приоритете.
     public static func chooseTunAddress(occupied: [(address: UInt32, prefix: Int)]) -> String {
         func network(_ a: UInt32, _ p: Int) -> (UInt32, UInt32) {
@@ -92,7 +93,7 @@ public struct ConfigBuilder: Sendable {
             var ours = false
             for o in occupied {
                 if o.address == addr && o.prefix == prefix { ours = true; continue }
-                let p = min(prefix, o.prefix)
+                let p = min(prefix - 1, o.prefix)
                 if network(addr, p).0 == network(o.address, p).0 { return (false, ours) }
             }
             return (true, ours)
@@ -256,6 +257,9 @@ public struct ConfigBuilder: Sendable {
             "address": .strings(ipv6Network ? [environment.tunAddress, Self.tunAddress6] : [environment.tunAddress]),
             "auto_route": true,
             "strict_route": false,
+            // gVisor: TCP целиком внутри ядра. Стек system возвращает соединения через адрес TUN+1 в нашей /30,
+            // а Tailscale с exit node уводит эту подсеть к себе или на en0 — и не работает ни одно TCP-соединение.
+            "stack": "gvisor",
             "route_exclude_address": .strings(Self.baseExcludedRoutes + vpnServerAddresses),
         ]
     }

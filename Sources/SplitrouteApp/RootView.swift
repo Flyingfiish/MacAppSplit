@@ -156,7 +156,7 @@ struct TopBar: View {
     @Environment(AppModel.self) private var model
 
     private var statusDetail: String {
-        let connected = model.vpnServices.filter { $0.isConnected && !$0.isMesh }.map(\.name)
+        let connected = model.vpnServices.filter { $0.isConnected && model.countsAsVPN($0) }.map(\.name)
         var parts = [connected.isEmpty ? L("VPN-приложения отключены") : connected.joined(separator: ", ")]
         if let iface = model.physicalInterface { parts.append(L("сеть \(iface)")) }
         parts.append(Format.apps(model.profile.routes.count))

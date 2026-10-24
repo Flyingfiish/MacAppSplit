@@ -29,7 +29,7 @@ struct ServersView: View {
         VStack(alignment: .leading, spacing: 0) {
             ScreenHeader(
                 title: L("Серверы"),
-                summary: L("\(model.vpnServices.filter { !$0.isMesh }.count) VPN-приложения · \(configs.count) своих конфигураций"),
+                summary: L("\(model.vpnServices.filter { model.countsAsVPN($0) }.count) VPN-приложения · \(configs.count) своих конфигураций"),
                 footnote: model.pings.isEmpty ? L("Пинг ещё не измерялся") : L("Пинг обновляется раз в минуту")
             ) {
                 Text(L("Выходы, через которые можно пустить приложения"))

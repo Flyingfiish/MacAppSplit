@@ -159,7 +159,7 @@ struct OnboardingView: View {
     }
 
     private var exits: some View {
-        let vpns = model.vpnServices.filter { !$0.isMesh }
+        let vpns = model.vpnServices.filter { model.countsAsVPN($0) }
         return VStack(spacing: 0) {
             header(L("Куда направлять трафик"),
                    L("Splitroute не заменяет ваш VPN, а отправляет в него нужные приложения. Найдены VPN-приложения из Системных настроек; можно добавить и свой конфиг."))

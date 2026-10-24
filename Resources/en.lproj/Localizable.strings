@@ -420,6 +420,9 @@
 "нет связи" = "no connection";
 "Скачать тестовый файл через каждый выход и сравнить скорость" = "Download a test file through every exit and compare speeds";
 
+"Exit node не выбран — включите его в Tailscale" = "No exit node selected — turn one on in Tailscale";
+"Exit node %@ офлайн · " = "Exit node %@ is offline · ";
+
 /* Plural forms passed to Format.plural at runtime */
 "приложение" = "app";
 "приложения" = "apps";

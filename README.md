@@ -11,7 +11,7 @@ WhatsApp, Chrome and Claude go through the VPN while WeChat and banking apps go 
 
 ## Features
 
-- **An exit for every app:** an already connected VPN app (ZoogVPN, AIRLINK…), your own config
+- **An exit for every app:** an already connected VPN app (ZoogVPN, AIRLINK, Tailscale with an exit node…), your own config
   (VLESS/Reality, Shadowsocks, Trojan, Hysteria2, WireGuard `.conf`, OpenVPN `.ovpn`, subscriptions), direct, or blocked.
 - **Fallback VPN:** if the VPN an app is assigned to disconnects, its traffic moves to another connected VPN
   instead of being blocked. Pick a specific fallback per exit, or let Splitroute use any available VPN.
@@ -61,7 +61,7 @@ To remove the system component: **Settings → Remove system component…** or
 - A “VPN app” exit is a `direct` outbound with `bind_interface` set to that VPN's utun; “Direct” binds to Wi‑Fi/Ethernet.
 - The root helper accepts only the user's profile and builds the sing-box config itself — an arbitrary config cannot be passed in.
 - The core's DNS is published as a temporary SCDynamicStore key: if the core stops or crashes, macOS restores the previous DNS by itself.
-- Tailscale and local networks are left alone.
+- Tailscale and local networks are left alone; Tailscale with an exit node selected also works as an exit.
 
 ## Building
 

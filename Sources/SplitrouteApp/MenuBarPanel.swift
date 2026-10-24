@@ -139,6 +139,7 @@ struct MenuBarPanel: View {
         if up {
             // После замера — скорость, она полезнее имени интерфейса.
             if let r = model.speedResults[exit.id], !r.failed { return Format.speed(Int64(r.bytesPerSecond)) }
+            if model.isTailscale(exit), let node = model.tailscaleExit { return "exit node · \(node.hostName)" }
             return L("подключён") + (model.vpnService(for: exit)?.interface.map { " · \($0)" } ?? "")
         }
         let state = model.unhealthy.contains(exit.id) ? L("не отвечает") : L("отключён")
