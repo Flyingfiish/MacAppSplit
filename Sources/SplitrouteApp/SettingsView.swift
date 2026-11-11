@@ -70,6 +70,9 @@ struct SettingsView: View {
                             SettingRow("Kill switch", L("Если VPN-приложение отключилось и резервного VPN нет — блокировать его приложения, а не пускать напрямую. Резерв выбирается в «Серверах»")) {
                                 LimeToggle(isOn: $model.profile.killSwitch)
                             }
+                            SettingRow(L("Проверять, отвечает ли VPN"), L("Если подключённый VPN не пропускает трафик, его программы уходят в резерв. Выключите, и программы останутся на назначенном VPN, даже если он не отвечает")) {
+                                LimeToggle(isOn: $model.healthCheck)
+                            }
                         }
                         .frame(maxWidth: .infinity)
                         VStack(alignment: .leading, spacing: 0) {

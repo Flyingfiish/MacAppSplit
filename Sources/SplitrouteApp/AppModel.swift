@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import OSLog
 import SplitrouteCore
 import SwiftUI
 
@@ -68,11 +69,26 @@ final class AppModel {
     private(set) var pings: [String: Int] = [:]
     /// Выходы, которые подключены, но не пропускают трафик (см. AppModel+Health).
     var unhealthy: Set<String> = []
-    /// Подряд удачных (>0) или неудачных (<0) проверок выхода.
-    @ObservationIgnored var healthStreak: [String: Int] = [:]
+    @ObservationIgnored var healthTracker = ExitHealthTracker()
+    /// До этого момента неудачи проверки не считаются: ядро перезагрузилось или Mac проснулся.
+    @ObservationIgnored var healthGraceUntil = Date.distantPast
+    static let healthGrace: TimeInterval = 30
+    /// Настройка: уводить ли программы с подключённого VPN, который не отвечает.
+    var healthCheck = UserDefaults.standard.object(forKey: "healthCheck") as? Bool ?? true {
+        didSet {
+            guard healthCheck != oldValue, !Demo.isOn else { return }
+            UserDefaults.standard.set(healthCheck, forKey: "healthCheck")
+            if !healthCheck { resetHealth() }
+        }
+    }
     /// Выбранный в Tailscale exit node: пока он есть, Tailscale — выход в интернет, как VPN-приложение.
     var tailscaleExit: TailscaleStatus.ExitNode?
     @ObservationIgnored var tailscaleCheckedAt: Date?
+    /// Последний ответ CLI Tailscale — в системный журнал пишем только его смену.
+    @ObservationIgnored private var tailscaleDetail: String?
+    private static let tailscaleLog = Logger(subsystem: "com.splitroute", category: "tailscale")
+    /// CLI хоть раз ответил с тех пор, как Tailscale подключился: `tailscaleExit == nil` действительно значит «не выбран».
+    @ObservationIgnored var tailscaleKnown = false
     /// Что сейчас выбрал «Авто» (тег выхода).
     var autoNow: String?
     /// Замер скорости: результаты по id выхода и какой выход меряется сейчас.
@@ -143,6 +159,11 @@ final class AppModel {
         started = true
         Theme.registerFonts()
         if Demo.isOn { startDemo(); return }
+        // Прошлый запуск мог оставить запись «не отвечает», а проверять её теперь некому: приложение начинает с чистого листа.
+        writeHealth([])
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.noteWake() }
+        }
         Notifier.shared.start()
         Support.shared.start()
         Task { await refreshNetwork() }
@@ -203,6 +224,7 @@ final class AppModel {
             var applied = await Task.detached(priority: .utility) { NetworkState.environment() }.value
             applied.unhealthy = unhealthy
             appliedEnvironment = applied
+            healthGraceUntil = Date().addingTimeInterval(Self.healthGrace)
             state = .running
             lastError = nil
         } catch {
@@ -281,6 +303,22 @@ final class AppModel {
     /// exit node (или он уже был выходом: тогда не пропадает, а «не отвечает», пока узел выключен).
     private func ensureVPNExits() {
         var p = profile
+        // Пустой список — скорее сбой чтения настроек, чем «все VPN удалены»: ничего не трогаем.
+        if !vpnServices.isEmpty {
+            let vanished = p.exits.compactMap { e -> String? in
+                if case .vpnApp(let id) = e.kind, !vpnServices.contains(where: { $0.id == id }) { return e.id }
+                return nil
+            }
+            if !vanished.isEmpty {
+                let moves = p.reconcileVPNExits(services: vpnServices,
+                                                alsoReferenced: scenarioStore.referencedExitIDs(among: vanished))
+                if !moves.isEmpty {
+                    var store = scenarioStore
+                    for (old, new) in moves { store.retargetExit(from: old, to: new) }
+                    if store != scenarioStore { scenarioStore = store }
+                }
+            }
+        }
         for s in vpnServices where countsAsVPN(s) || p.exits.contains(where: { $0.kind == .vpnApp(serviceID: s.id) }) {
             if let i = p.exits.firstIndex(where: { $0.kind == .vpnApp(serviceID: s.id) }) {
                 if p.exits[i].name != s.name { p.exits[i].name = s.name }
@@ -300,11 +338,23 @@ final class AppModel {
     private func refreshTailscale(force: Bool) async {
         guard vpnServices.contains(where: { $0.isMesh && $0.isConnected }) else {
             if tailscaleExit != nil { tailscaleExit = nil }
+            tailscaleKnown = false
             return
         }
         if !force, let at = tailscaleCheckedAt, Date().timeIntervalSince(at) < 15 { return }
         tailscaleCheckedAt = Date()
-        let node = await Task.detached(priority: .utility) { TailscaleStatus.read() }.value
+        let (reading, detail) = await Task.detached(priority: .utility) { TailscaleStatus.probe() }.value
+        if detail != tailscaleDetail {
+            tailscaleDetail = detail
+            Self.tailscaleLog.notice("Tailscale CLI: \(detail, privacy: .public)")
+        }
+        let node: TailscaleStatus.ExitNode?
+        switch reading {
+        case .failed: return                    // CLI не ответил — об exit node ничего нового
+        case .noExitNode: node = nil
+        case .exitNode(let n): node = n
+        }
+        tailscaleKnown = true
         if node != tailscaleExit { tailscaleExit = node }
     }
 
@@ -358,11 +408,13 @@ final class AppModel {
         case .direct: return L("Обычная сеть · \(physicalInterface ?? L("нет сети"))")
         case .block: return L("Трафик отклонён")
         case .vpnApp:
-            guard let s = vpnService(for: exit) else { return L("VPN-приложение · не найдено") }
+            guard let s = vpnService(for: exit) else { return L("Удалён из системы") }
             if s.isMesh, s.isConnected {
                 guard let node = tailscaleExit else { return L("Exit node не выбран — включите его в Tailscale") }
-                if !node.online { return L("Exit node \(node.hostName) офлайн · ") + fallbackNote(for: exit) }
-                if unhealthy.contains(exit.id) { return L("Не отвечает · ") + fallbackNote(for: exit) }
+                // «Онлайн» в Tailscale — мнение его сервера, а не проверка. Верим только настоящему запросу.
+                if unhealthy.contains(exit.id) {
+                    return (node.online ? L("Не отвечает · ") : L("Exit node \(node.hostName) офлайн · ")) + fallbackNote(for: exit)
+                }
                 return L("Tailscale · exit node \(node.hostName)")
             }
             if unhealthy.contains(exit.id) { return L("Не отвечает · ") + fallbackNote(for: exit) }
@@ -396,6 +448,24 @@ final class AppModel {
         var p = profile
         p.removeExit(id: exit.id)
         profile = p
+    }
+
+    /// VPN-выход, чьего сервиса больше нет в системе: удаляется сам, а приложения и правила,
+    /// которые через него шли, переходят на «Авто», чтобы не пропасть.
+    func removeMissingExit(_ exit: Exit) {
+        var store = scenarioStore
+        store.retargetExit(from: exit.id, to: Exit.autoID)
+        var p = profile
+        p.retargetExit(from: exit.id, to: Exit.autoID)
+        p.exits.removeAll { $0.id == exit.id }
+        if store != scenarioStore { scenarioStore = store }
+        profile = p
+    }
+
+    /// VPN-выход, сервиса которого больше нет в Системных настройках.
+    func isMissingFromSystem(_ exit: Exit) -> Bool {
+        guard case .vpnApp = exit.kind, !vpnServices.isEmpty else { return false }
+        return vpnService(for: exit) == nil
     }
 
     // MARK: Резерв
@@ -619,24 +689,42 @@ final class AppModel {
     /// Задержка каждого подключённого туннеля через ядро — она же проверка живости (AppModel+Health).
     func measurePings() async {
         guard let api else { return }
-        var results: [String: Int?] = [:]
+        let thorough = healthCheck
+        var results: [String: HealthProbe] = [:]
+        var tags: [(id: String, tag: String)] = []
         for exit in tunnelExits where isPresent(exit) {
-            // Tailscale без рабочего exit node в интернет не выпустит — не пингуем, сразу «не отвечает».
-            if isTailscale(exit), tailscaleExit?.online != true {
-                results[exit.id] = .some(nil)
+            // Tailscale без выбранного exit node в интернет не выпустит — не пингуем, сразу неудача.
+            if isTailscale(exit), tailscaleKnown, tailscaleExit == nil {
+                results[exit.id] = .dead
                 pings[exit.id] = nil
-                continue
-            }
-            let ms = try? await api.delay(tag: exit.tag)
-            results[exit.id] = ms
-            pings[exit.id] = ms
-            if let ms {
-                pingHistory[exit.id, default: []].append(ms)
-                if pingHistory[exit.id]!.count > 30 { pingHistory[exit.id]!.removeFirst() }
+            } else {
+                tags.append((exit.id, exit.tag))
             }
         }
-        if let ms = try? await api.delay(tag: "direct") { pings[Exit.directID] = ms }
+        // Параллельно: один зависший выход не задерживает остальные.
+        let probed = await withTaskGroup(of: (String, HealthProbe).self) { group in
+            for t in tags { group.addTask { (t.id, await api.check(tag: t.tag, thorough: thorough)) } }
+            group.addTask { (Exit.directID, await api.checkDirect()) }
+            var all: [String: HealthProbe] = [:]
+            for await (id, probe) in group { all[id] = probe }
+            return all
+        }
+        for t in tags {
+            let probe = probed[t.id] ?? .unknown
+            results[t.id] = probe
+            switch probe {
+            case .alive(let ms):
+                pings[t.id] = ms
+                pingHistory[t.id, default: []].append(ms)
+                if pingHistory[t.id]!.count > 30 { pingHistory[t.id]!.removeFirst() }
+            case .dead:
+                pings[t.id] = nil
+            case .unknown:
+                break
+            }
+        }
+        if case .alive(let ms)? = probed[Exit.directID] { pings[Exit.directID] = ms }
         autoNow = isAvailable(.auto) ? (try? await api.selected(group: Exit.auto.tag)) ?? nil : nil
-        updateHealth(results)
+        updateHealth(results, networkUp: probed[Exit.directID] != .dead)
     }
 }

@@ -307,7 +307,14 @@ struct ExitDetailPanel: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if case .vpnApp = exit.kind {
+                if model.isMissingFromSystem(exit) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L("\(exit.name) больше нет в Системных настройках. Приложения и правила этого выхода перейдут на «Авто»."))
+                            .font(Theme.font(11)).foregroundStyle(Theme.text2)
+                        OutlineButton(title: L("Удалить выход"), systemImage: "trash") { model.removeMissingExit(exit) }
+                            .frame(maxWidth: .infinity)
+                    }
+                } else if case .vpnApp = exit.kind {
                     Text(L("Подключение и смена сервера — в самом приложении \(exit.name). Splitroute только направляет в него нужные приложения."))
                         .font(Theme.font(11)).foregroundStyle(Theme.text3)
                 }

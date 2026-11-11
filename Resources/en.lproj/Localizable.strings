@@ -31,7 +31,9 @@
 "VPN отключился или вернулся" = "VPN disconnected or came back";
 "VPN — только тем, кому он нужен" = "VPN only for apps that need it";
 "VPN-приложение · %@" = "VPN app · %@";
-"VPN-приложение · не найдено" = "VPN app · not found";
+"Удалён из системы" = "Removed from the system";
+"%@ больше нет в Системных настройках. Приложения и правила этого выхода перейдут на «Авто»." = "%@ is no longer in System Settings. Apps and rules of this exit will move to Auto.";
+"Удалить выход" = "Delete exit";
 "VPN-приложений не найдено. Подключите VPN-приложение или импортируйте свой конфиг." = "No VPN apps found. Connect a VPN app or import your own config.";
 "VPN-приложения" = "VPN apps";
 "VPN-приложения из Системных настроек появятся здесь сами. Можно также импортировать свой конфиг." = "VPN apps from System Settings will appear here on their own. You can also import your own config.";
@@ -430,3 +432,6 @@
 "неудачное соединение" = "failed connection";
 "неудачных соединения" = "failed connections";
 "неудачных соединений" = "failed connections";
+
+"Проверять, отвечает ли VPN" = "Check that the VPN responds";
+"Если подключённый VPN не пропускает трафик, его программы уходят в резерв. Выключите, и программы останутся на назначенном VPN, даже если он не отвечает" = "If a connected VPN passes no traffic, its apps move to the fallback. Turn this off to keep apps on their assigned VPN even when it isn't responding";

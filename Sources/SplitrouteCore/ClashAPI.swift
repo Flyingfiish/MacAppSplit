@@ -133,7 +133,7 @@ public struct ClashAPI: Sendable {
         self.secret = credentials.secret
     }
 
-    private func request(_ path: String, query: [URLQueryItem] = []) -> URLRequest {
+    func request(_ path: String, query: [URLQueryItem] = []) -> URLRequest {
         var c = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { c.queryItems = query }
         var r = URLRequest(url: c.url!, timeoutInterval: 10)
@@ -165,15 +165,6 @@ public struct ClashAPI: Sendable {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
-    }
-
-    /// Задержка до выхода в миллисекундах.
-    public func delay(tag: String, url: String = "https://www.gstatic.com/generate_204", timeoutMs: Int = 5000) async throws -> Int {
-        struct R: Decodable { var delay: Int }
-        let req = request("proxies/\(tag)/delay", query: [.init(name: "timeout", value: "\(timeoutMs)"), .init(name: "url", value: url)])
-        let (data, response) = try await URLSession.shared.data(for: req)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.timedOut) }
-        return try JSONDecoder().decode(R.self, from: data).delay
     }
 
     /// Что сейчас выбрал выход-группа (у «Авто» — самый быстрый туннель): тег или nil.

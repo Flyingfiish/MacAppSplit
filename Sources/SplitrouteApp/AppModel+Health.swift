@@ -6,7 +6,7 @@ import SplitrouteCore
 extension AppModel {
     /// Пока какой-то выход не отвечает или только что не ответил — проверяем чаще.
     var healthCheckInterval: TimeInterval {
-        unhealthy.isEmpty && healthStreak.values.allSatisfy { $0 >= 0 } ? 55 : 15
+        healthCheck && healthTracker.isSuspicious ? 15 : 55
     }
 
     /// Что сейчас выбрал «Авто».
@@ -14,28 +14,36 @@ extension AppModel {
         autoNow.flatMap { tag in profile.exits.first { $0.tag == tag } }
     }
 
-    /// Итог очередной проверки (id выхода → задержка или nil). Выход «не отвечает» после двух неудач подряд,
-    /// «ожил» — после двух удач: один потерянный пакет не гоняет программы туда-сюда.
-    func updateHealth(_ results: [String: Int?]) {
-        var down = unhealthy
-        var newlyDown: [String] = [], back: [String] = []
-        for (id, ms) in results {
-            var s = healthStreak[id] ?? 0
-            s = ms != nil ? max(s, 0) + 1 : min(s, 0) - 1
-            healthStreak[id] = s
-            if s <= -2, !down.contains(id) { down.insert(id); newlyDown.append(id) }
-            if s >= 2, down.contains(id) { down.remove(id); back.append(id) }
-        }
-        // Отключённый туннель — уже не «не отвечает», а просто отключён.
-        for id in down where results[id] == nil {
-            down.remove(id)
-            healthStreak[id] = nil
-        }
-        guard down != unhealthy else { return }
-        try? JSONEncoder().encode(HealthReport(unhealthy: down.sorted())).write(to: Paths.userHealth, options: .atomic)
-        setUnhealthy(down)
+    /// Итог очередного круга проверки. Правила — в `ExitHealthTracker`. Неудачи не считаются, если нет сети
+    /// (не ответил и прямой выход) или ядро и сеть ещё не пришли в себя (`healthGraceUntil`).
+    func updateHealth(_ results: [String: HealthProbe], networkUp: Bool) {
+        guard healthCheck else { return }
+        let change = healthTracker.update(results, countDead: networkUp && Date() >= healthGraceUntil)
+        guard healthTracker.down != unhealthy else { return }
+        writeHealth(healthTracker.down)
+        setUnhealthy(healthTracker.down)
         scheduleApply(immediately: true)
-        notifyHealth(down: newlyDown, back: back)
+        notifyHealth(down: change.down, back: change.back)
+    }
+
+    /// Файл читает helper при каждой сборке конфига.
+    func writeHealth(_ down: Set<String>) {
+        try? JSONEncoder().encode(HealthReport(unhealthy: down.sorted())).write(to: Paths.userHealth, options: .atomic)
+    }
+
+    /// Проверку выключили: забываем всё, что она решила, и возвращаем программы на их VPN.
+    func resetHealth() {
+        healthTracker = ExitHealthTracker()
+        writeHealth([])
+        guard !unhealthy.isEmpty else { return }
+        setUnhealthy([])
+        scheduleApply(immediately: true)
+    }
+
+    /// Несколько секунд после пробуждения сеть и туннели ещё не работают — это не повод считать VPN мёртвым.
+    func noteWake() {
+        healthTracker.forgetStreaks()
+        healthGraceUntil = Date().addingTimeInterval(Self.healthGrace)
     }
 
     private func notifyHealth(down: [String], back: [String]) {
