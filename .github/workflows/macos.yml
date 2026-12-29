@@ -9,6 +9,10 @@ on:
         description: Run tests on Apple Silicon as well as building for it
         type: boolean
         default: false
+      macos15:
+        description: Test on the minimum supported macOS instead of macOS 26
+        type: boolean
+        default: false
       isolated_tun:
         description: Test a temporary benchmark subnet with loopback targets on the hosted Mac
         type: boolean
@@ -18,14 +22,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: macappsplit-${{ github.workflow }}-${{ github.ref }}${{ inputs.native && '-native' || '' }}${{ inputs.isolated_tun && '-tun' || '' }}
+  group: macappsplit-${{ github.workflow }}-${{ github.ref }}${{ inputs.macos15 && '-15' || '' }}${{ inputs.native && '-native' || '' }}${{ inputs.isolated_tun && '-tun' || '' }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: Test on macOS and package for Apple Silicon
-    runs-on: ${{ inputs.native && 'macos-26' || 'macos-26-intel' }}
-    timeout-minutes: 20
+    runs-on: ${{ inputs.macos15 && (inputs.native && 'macos-15' || 'macos-15-intel') || (inputs.native && 'macos-26' || 'macos-26-intel') }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,10 +37,16 @@ jobs:
       - name: Verify the build host
         run: |
           uname -m
+          sw_vers -productVersion
           swift --version
           xcodebuild -version
       - name: Verify the privacy rules and test local TCP and UDP routing
         run: ./scripts/check.sh
+      - name: Build and verify the arm64 engine from pinned sources
+        run: |
+          source scripts/deps.sh
+          prepare_engine darwin-arm64
+          shasum -a 256 "$engine" "$vendor_archive"
       - name: Test the disposable helper without changing system routes
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         timeout-minutes: 4
@@ -44,7 +54,7 @@ jobs:
           MACAPPSPLIT_SMOKE_SESSION: '1'
         run: |
           source scripts/deps.sh
-          fetch_engine darwin-arm64
+          prepare_engine darwin-arm64
           export MACAPPSPLIT_HOST_HELPER="$(swift build --show-bin-path)/macappsplit-session"
           export MACAPPSPLIT_ARM_ENGINE="$engine"
           swift test --skip-build --filter testDisposableSession
@@ -58,8 +68,7 @@ jobs:
           source scripts/deps.sh
           platform=darwin-amd64
           if [[ "$(uname -m)" == arm64 ]]; then platform=darwin-arm64; fi
-          fetch_engine "$platform"
-          engine_checksums "$platform"
+          prepare_engine "$platform"
           export MACAPPSPLIT_TEST_ENGINE_SHA="$engine_sha" SING_BOX="$engine"
           cc -Wall -Wextra -Werror -DMAS_ISOLATED_TUN scripts/loopback-client.c -o "$cache/tun-client"
           python3 scripts/test-routing.py "$cache/tun-client" "$cache/loopback-policy.json" --isolated-tun
@@ -73,8 +82,17 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+
+  preview:
+    name: Verify the SwiftUI window
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Render the macOS window with fictional data
-        timeout-minutes: 4
         run: ./scripts/preview.sh
       - name: Save window previews
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

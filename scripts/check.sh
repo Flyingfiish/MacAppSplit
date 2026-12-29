@@ -12,9 +12,9 @@ cc -Wall -Wextra -Werror -I Sources/LocalChannel/include Sources/LocalChannel/Ch
     scripts/test-channel.c -o "$cache/test-channel"
 "$cache/test-channel"
 case "$(uname -s)-$(uname -m)" in
-    Darwin-arm64)  fetch_engine darwin-arm64 ;;
-    Darwin-x86_64) fetch_engine darwin-amd64 ;;
-    Linux-x86_64)  fetch_engine linux-amd64 ;;
+    Darwin-arm64)  prepare_engine darwin-arm64 ;;
+    Darwin-x86_64) prepare_engine darwin-amd64 ;;
+    Linux-x86_64)  prepare_engine linux-amd64 ;;
     *) echo "No pinned engine for this test host" >&2; exit 1 ;;
 esac
 export SING_BOX="$engine"

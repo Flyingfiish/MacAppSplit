@@ -92,8 +92,8 @@ public final class SessionChannel {
 /// Transfer one fixed-size executable from the unprivileged GUI. The privileged side verifies
 /// its pinned SHA-256 before writing it. No path supplied by a client is opened as root.
 extension SessionChannel {
-    public static let engineSize = 76_543_970
-    public static let engineDigest = "031dab3f8884f668a74c3117e94f5dc1af01130ee6034b1a3a358fbc39e06345"
+    public static let engineSize = 37_812_130
+    public static let engineDigest = "e87af1f59553ef36b1e13b3126b8c50419ce89bb7061926898467b2125506555"
 
     public func sendEngine(_ bytes: Data) throws {
         guard bytes.count == Self.engineSize else { throw SessionFailure.integrity }

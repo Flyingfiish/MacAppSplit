@@ -54,15 +54,21 @@ private final class PreviewDelegate: NSObject, NSApplicationDelegate {
             logPreview("Preparing \(name) window")
             let data = exampleModel(state, preferences: preferences)
             let rect = NSRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height))
+            logPreview("Creating the AppKit window")
             let window = NSWindow(contentRect: rect, styleMask: [.titled, .closable, .resizable],
                                   backing: .buffered, defer: false)
             window.title = "MacAppSplit"
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: mode)
-            let view = NSHostingView(rootView: MainView(model: data))
+            logPreview("Creating the SwiftUI view")
+            let view = NSHostingView(rootView: MainView(model: data)
+                .frame(width: rect.width, height: rect.height))
+            view.sizingOptions = []
             view.frame = rect
+            logPreview("Attaching the view")
             window.contentView = view
             window.center()
+            logPreview("Showing the window")
             window.orderFront(nil)
             defer { window.close() }
             logPreview("Waiting for \(name) layout")

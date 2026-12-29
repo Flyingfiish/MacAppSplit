@@ -11,7 +11,7 @@ Choose which Mac apps connect directly while you use an exit node in the officia
 ## Get started
 
 1. Install Tailscale with its CLI, connect to your network and select an online exit node. The supported setup uses a Tailscale IPv4 address in `100.64.0.0/10` and an active Wi-Fi or Ethernet interface.
-2. Build from the reviewed source below, or get the artifact for a successful GitHub Actions run. Copy **MacAppSplit.app** into **/Applications**.
+2. Build from the reviewed source below, or get the `MacAppSplit-arm64` artifact for a successful GitHub Actions run. Copy **MacAppSplit.app** into **/Applications**.
 3. Choose apps for direct access. Click **Enable** and approve the macOS session prompt. Check the addresses seen by your own server with two browsers.
 4. Close the window to keep the menu bar control. **Stop** or quit with ⌘Q to return routing to macOS and Tailscale.
 
@@ -26,7 +26,7 @@ cd MacAppSplit
 ./scripts/package.sh
 ```
 
-The build downloads the pinned sing-box archives from GitHub and checks their SHA-256 digests. The output is an arm64 DMG and checksum under `dist/`. After copying the app to Applications, run `./scripts/verify-app.sh` from the reviewed checkout for an offline integrity check. The app has no updater. Install a reviewed newer build manually.
+The first build downloads a pinned Go toolchain, the sing-box source and required Go modules into `.build-tools/`. It verifies their checksums, then compiles the engine offline. See [rebuilding the engine](docs/ENGINE.md). The output is an arm64 DMG and checksum under `dist/`. After copying the app to Applications, run `./scripts/verify-app.sh` from the reviewed checkout for an offline integrity check. The app has no updater. Install a reviewed newer build manually.
 
 ## Privacy and limits
 

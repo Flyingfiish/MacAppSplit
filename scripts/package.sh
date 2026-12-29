@@ -6,7 +6,7 @@ if [[ "$(uname -s)" != Darwin ]]; then
     exit 1
 fi
 source scripts/deps.sh
-fetch_engine darwin-arm64
+prepare_engine darwin-arm64
 fetch_source
 python3 scripts/privacy.py
 
@@ -22,6 +22,19 @@ resources="$app/Contents/Resources"
 mkdir -p "$mac" "$resources/Licenses" "$resources/Source" "$PWD/dist"
 install -m 755 "$bin/MacAppSplit" "$mac/MacAppSplit"
 install -m 755 "$bin/macappsplit-session" "$mac/macappsplit-session"
+# SwiftPM also embeds the build machine's toolchain and loader paths. Only the OS
+# Swift libraries are needed. Drop development search paths before ad hoc signing.
+for binary in "$mac/MacAppSplit" "$mac/macappsplit-session"; do
+    otool -l "$binary" > "$stage/load-commands"
+    awk '/cmd LC_RPATH/ {path=1; next} path && $1=="path" {
+        sub(/^ *path /,""); sub(/ \(offset [0-9]+\)$/,""); print; path=0
+    }' "$stage/load-commands" > "$stage/rpaths"
+    while IFS= read -r path; do
+        if [[ "$path" != /usr/lib/swift ]]; then
+            install_name_tool -delete_rpath "$path" "$binary"
+        fi
+    done < "$stage/rpaths"
+done
 strings -a "$mac/macappsplit-session" > "$stage/helper-strings"
 if grep -E '/(opt/homebrew|usr/local)/bin/tailscale|/Tailscale.app/Contents/MacOS/Tailscale|TAILSCALE_BE_CLI|/usr/bin/osascript|/bin/sh$' "$stage/helper-strings"; then
     echo "Unexpected desktop or shell code linked to the privileged helper" >&2
@@ -33,7 +46,7 @@ done
 # This is a byte-for-byte copy, treated as a sealed resource by codesign.
 install -m 644 "$engine" "$resources/sing-box"
 cp LICENSE THIRD_PARTY_NOTICES.md Resources/licenses/*.txt "$resources/Licenses/"
-cp "$source_archive" "$resources/Source/"
+install -m 644 "$source_archive" "$vendor_archive" docs/ENGINE.md scripts/deps.sh scripts/engine-sources.py "$resources/Source/"
 cp docs/VERIFY.ru.md "$resources/"
 ln -s /Applications "$stage/image/Applications"
 
@@ -80,6 +93,7 @@ codesign --force --sign - --timestamp=none "$app"
 ./scripts/verify-app.sh "$app"
 cmp "$engine" "$resources/sing-box"
 cmp "$source_archive" "$resources/Source/$(basename "$source_archive")"
+cmp "$vendor_archive" "$resources/Source/$(basename "$vendor_archive")"
 
 file="MacAppSplit-$release-arm64.dmg"
 hdiutil create -quiet -ov -fs HFS+ -volname MacAppSplit -srcfolder "$stage/image" -format UDZO "$PWD/dist/$file"
