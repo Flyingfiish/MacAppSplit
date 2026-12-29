@@ -20,7 +20,7 @@ esac
 export SING_BOX="$engine"
 export MACAPPSPLIT_LOOPBACK_FIXTURE="$cache/loopback-policy.json"
 "$SING_BOX" version
-swift test --skip 'testRenderPreview|testDisposableSession'
+swift test --skip 'testDisposableSession'
 cc -Wall -Wextra -Werror scripts/loopback-client.c -o "$cache/loopback-client"
 if [[ "$(uname -s)" == Linux && ! -d /sys/module/inet_diag ]]; then
     python3 scripts/test-routing.py "$cache/loopback-client" "$MACAPPSPLIT_LOOPBACK_FIXTURE" --fallback-only

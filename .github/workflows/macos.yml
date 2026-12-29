@@ -36,7 +36,6 @@ jobs:
           swift --version
           xcodebuild -version
       - name: Verify the privacy rules and test local TCP and UDP routing
-        id: core
         run: ./scripts/check.sh
       - name: Test the disposable helper without changing system routes
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -64,14 +63,6 @@ jobs:
           export MACAPPSPLIT_TEST_ENGINE_SHA="$engine_sha" SING_BOX="$engine"
           cc -Wall -Wextra -Werror -DMAS_ISOLATED_TUN scripts/loopback-client.c -o "$cache/tun-client"
           python3 scripts/test-routing.py "$cache/tun-client" "$cache/loopback-policy.json" --isolated-tun
-      - name: Render the macOS window with fictional data
-        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
-        timeout-minutes: 3
-        env:
-          MACAPPSPLIT_PREVIEW_DIR: ${{ github.workspace }}/dist/Preview
-        run: |
-          swift test --skip-build --filter testRenderPreview
-          test -s "$MACAPPSPLIT_PREVIEW_DIR/MacAppSplit-light.png"
       - name: Package and verify the arm64 disk image
         run: ./scripts/package.sh
       - name: Save the disk image, checksums and licensing information
@@ -82,3 +73,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+      - name: Render the macOS window with fictional data
+        timeout-minutes: 4
+        run: ./scripts/preview.sh
+      - name: Save window previews
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MacAppSplit-preview-${{ github.sha }}
+          path: .build-tools/Preview/*.png
+          if-no-files-found: error
+          retention-days: 14
