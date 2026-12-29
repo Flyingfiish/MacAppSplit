@@ -9,12 +9,16 @@ on:
         description: Run tests on Apple Silicon as well as building for it
         type: boolean
         default: false
+      isolated_tun:
+        description: Test a temporary benchmark subnet with loopback targets on the hosted Mac
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: macappsplit-${{ github.workflow }}-${{ github.ref }}${{ inputs.native && '-native' || '' }}
+  group: macappsplit-${{ github.workflow }}-${{ github.ref }}${{ inputs.native && '-native' || '' }}${{ inputs.isolated_tun && '-tun' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -45,6 +49,21 @@ jobs:
           export MACAPPSPLIT_HOST_HELPER="$(swift build --show-bin-path)/macappsplit-session"
           export MACAPPSPLIT_ARM_ENGINE="$engine"
           swift test --skip-build --filter testDisposableSession
+      - name: Route a benchmark address through an isolated temporary TUN
+        if: inputs.isolated_tun && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        timeout-minutes: 3
+        env:
+          MACAPPSPLIT_SMOKE_TUN: '1'
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          source scripts/deps.sh
+          platform=darwin-amd64
+          if [[ "$(uname -m)" == arm64 ]]; then platform=darwin-arm64; fi
+          fetch_engine "$platform"
+          engine_checksums "$platform"
+          export MACAPPSPLIT_TEST_ENGINE_SHA="$engine_sha" SING_BOX="$engine"
+          cc -Wall -Wextra -Werror -DMAS_ISOLATED_TUN scripts/loopback-client.c -o "$cache/tun-client"
+          python3 scripts/test-routing.py "$cache/tun-client" "$cache/loopback-policy.json" --isolated-tun
       - name: Render the macOS window with fictional data
         if: ${{ !cancelled() && steps.core.outcome == 'success' }}
         timeout-minutes: 3

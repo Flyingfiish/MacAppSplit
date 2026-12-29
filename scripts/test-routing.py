@@ -62,7 +62,24 @@ def fixture(config, folder, direct, exit_node, port):
     return config
 
 
-def run_test(work, client, policy, other_user):
+def check_clients(work, client, listen, other_user, *interfaces):
+    transport = "TUN" if interfaces else "Loopback"
+    direct = "exit" if other_user else "physical"
+    for bundle, expected in [(APP, direct), (APP + "/Contents/Helpers/Renderer.app", direct),
+                             (APP + ".old", "exit"), ("Other.app", "exit")]:
+        path = work / bundle / "Contents" / "MacOS" / "TestClient"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(client, path)
+        for protocol in ("tcp", "udp"):
+            actual = subprocess.run([str(path), protocol, str(listen), *interfaces], capture_output=True,
+                                    text=True, timeout=6)
+            if actual.returncode != 0 or actual.stdout.strip() != expected:
+                raise RuntimeError(f"{bundle} {protocol}: expected {expected}, got "
+                                   f"{actual.stdout.strip()!r} (status {actual.returncode})")
+            print(f"{transport} {protocol}: {bundle} -> {expected}")
+
+
+def run_test(work, client, policy, other_user, tun):
     with contextlib.ExitStack() as stack:
         physical = destination(stack, "physical")
         tunnel = destination(stack, "exit")
@@ -70,6 +87,11 @@ def run_test(work, client, policy, other_user):
             reserve.bind((HOST, 0))
             listen = reserve.getsockname()[1]
         data = fixture(json.loads(policy.read_text()), work, physical, tunnel, listen)
+        if tun:
+            from isolated_tun import isolated_tunnel
+            with isolated_tunnel(data, work) as interface:
+                check_clients(work, client, listen, other_user, interface)
+            return
         if other_user:
             for rule in data["route"]["rules"]:
                 if "user_id" in rule:
@@ -88,19 +110,7 @@ def run_test(work, client, policy, other_user):
                 time.sleep(0.05)
             else:
                 raise RuntimeError("No loopback listener")
-            direct = "exit" if other_user else "physical"
-            for bundle, expected in [(APP, direct), (APP + "/Contents/Helpers/Renderer.app", direct),
-                                     (APP + ".old", "exit"), ("Other.app", "exit")]:
-                path = work / bundle / "Contents" / "MacOS" / "TestClient"
-                path.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy(client, path)
-                for protocol in ("tcp", "udp"):
-                    actual = subprocess.run([str(path), protocol, str(listen)], capture_output=True,
-                                            text=True, timeout=6)
-                    if actual.returncode != 0 or actual.stdout.strip() != expected:
-                        raise RuntimeError(f"{bundle} {protocol}: expected {expected}, got "
-                                           f"{actual.stdout.strip()!r} (status {actual.returncode})")
-                    print(f"Loopback {protocol}: {bundle} -> {expected}")
+            check_clients(work, client, listen, other_user)
         finally:
             engine.terminate()
             try:
@@ -112,11 +122,12 @@ def run_test(work, client, policy, other_user):
 
 # Some Linux development containers lack socket diagnostics entirely. The macOS target always
 # exercises positive app attribution, including nested helpers. Every host checks the UID fallback.
-modes = [False, True]
+tun = "--isolated-tun" in sys.argv[3:]
+modes = [False] if tun else [False, True]
 if sys.platform == "linux" and "--fallback-only" in sys.argv[3:]:
     print("Linux without inet_diag: testing fallback only. Positive attribution runs on macOS.")
     modes = [True]
 for other_user in modes:
     print("Checking different UID" if other_user else "Checking session UID", flush=True)
     with tempfile.TemporaryDirectory(prefix="MacAppSplit-") as root:
-        run_test(Path(root).resolve(), Path(sys.argv[1]).resolve(), Path(sys.argv[2]), other_user)
+        run_test(Path(root).resolve(), Path(sys.argv[1]).resolve(), Path(sys.argv[2]), other_user, tun)

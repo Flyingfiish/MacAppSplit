@@ -69,14 +69,28 @@ final class ChannelTests: XCTestCase {
         let endpoint = try SessionListener()
         let client = startClient(path: endpoint.path) { path in
             let channel = try SessionChannel(path: path, owner: getuid(), pid: getpid())
+            try channel.send(Greeting.ready)
             XCTAssertEqual(try channel.receive(SessionState.self), .stopped)
             XCTAssertThrowsError(try channel.receive(SessionState.self, timeout: 500))
             XCTAssertThrowsError(try channel.send(Command.stop, timeout: 500))
         }
         do {
             let server = try endpoint.accept(owner: getuid())
+            // Test a disconnect after mutual authentication. Darwin stops exposing the peer's
+            // PID as soon as its endpoint closes, even if unread data is still buffered.
+            XCTAssertEqual(try server.receive(Greeting.self), .ready)
             try server.send(SessionState.stopped)
         }
+        XCTAssertEqual(client.wait(timeout: .now() + 3), .success)
+    }
+
+    func testPeerLostDuringHandshakeCannotDeliverCommands() throws {
+        let endpoint = try SessionListener()
+        let client = startClient(path: endpoint.path) { path in
+            XCTAssertThrowsError(try SessionChannel(path: path, owner: getuid(), pid: getpid())
+                .receive(Command.self, timeout: 1_000))
+        }
+        _ = try endpoint.accept(owner: getuid())
         XCTAssertEqual(client.wait(timeout: .now() + 3), .success)
     }
 }
