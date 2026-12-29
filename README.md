@@ -1,90 +1,38 @@
-<p align="center"><img src="docs/icon.png" width="128" alt="Splitroute"></p>
+<img src="Resources/AppIcon.png" width="100" alt="MacAppSplit">
 
-<h1 align="center">Splitroute</h1>
-<p align="center">Per-app split tunneling for macOS — every app takes its own path.</p>
-<p align="center"><a href="https://github.com/Tolib-N8/Splitroute/releases/latest"><b>Download the latest version</b></a> · <a href="README.ru.md">Русский</a></p>
+# MacAppSplit
 
-![Where traffic goes](docs/routes.png)
+[Русский](README.ru.md) · [Builds](https://github.com/Flyingfiish/MacAppSplit/actions/workflows/macos.yml) · [Manual verification in Russian](docs/VERIFY.ru.md)
 
-Some apps only work through a VPN, others only without one. Splitroute ends the constant switching:
-WhatsApp, Chrome and Claude go through the VPN while WeChat and banking apps go direct — **at the same time**.
+Choose which Mac apps connect directly while you use an exit node in the official Tailscale client. Keep your existing Headscale login, control server, exit node, DNS and Tailscale menu. MacAppSplit reads local status and never asks for a Headscale key.
 
-## Features
+**Experimental, for macOS 15+ on Apple Silicon.** The app requires administrator access for each session. It is ad hoc signed, without an Apple Developer ID or notarization. Verify your build and test your own traffic before relying on it.
 
-- **An exit for every app:** an already connected VPN app (ZoogVPN, AIRLINK, Tailscale with an exit node…), your own config
-  (VLESS/Reality, Shadowsocks, Trojan, Hysteria2, WireGuard `.conf`, OpenVPN `.ovpn`, subscriptions), direct, or blocked.
-- **Fallback VPN:** if the VPN an app is assigned to disconnects, its traffic moves to another connected VPN
-  instead of being blocked. Pick a specific fallback per exit, or let Splitroute use any available VPN.
-- **Auto exit:** Splitroute keeps every app that uses it on the fastest working tunnel and switches when that one slows down.
-- **Speed test:** downloads a test file through every exit and compares real throughput, not just ping.
-- **Dead-VPN detection:** a VPN that is connected but passes no traffic is detected in a minute or two, and its apps move to the fallback. Several sites are tried first, so one slow site won't trigger it, and you can turn it off in Settings.
-- **Auto-connect:** Splitroute can turn a VPN app on by itself when apps need it, retrying less and less often if it fails.
-- **“Not reachable directly” suggestions:** Splitroute notices programs and sites whose direct connections die
-  without a single byte — a typical sign of blocking — and offers to route them through a VPN in one click.
-- **Scenarios:** separate route sets for home, office or travel. Switch them from the top bar or the menu bar,
-  or bind one to a network so it turns on by itself.
-- **Notifications** when a VPN drops or comes back (and where its apps went), when something looks blocked,
-  and when a scenario switches.
-- **Command-line programs** (Claude Code, Codex CLI…): the rule is set on the folder, so it survives updates.
-- **Domain, IP and port rules** plus ready-made sets: “Chinese services → direct”, “Blocked in China → VPN”, ad blocking.
-  Order: your rules → sets → app route → default.
-- **DNS without ISP tampering:** while the core runs it becomes the system DNS; names resolve through the VPN,
-  Chinese and local domains go direct.
-- **Kill switch:** if a VPN disconnects and there is no fallback, its apps are blocked instead of leaking directly.
-- **Journal** of connections with the reason for each route, live traffic flows, menu bar icon, hotkeys ⌥⌘V / ⌥⌘J / ⌥⌘R.
-- **English and Russian interface.**
-- **Automatic updates** from GitHub Releases, verified with an Ed25519 signature.
+## Get started
 
-| Apps | Rules | Journal |
-|---|---|---|
-| ![](docs/apps.png) | ![](docs/rules.png) | ![](docs/journal.png) |
+1. Install Tailscale with its CLI, connect to your network and select an online exit node. The supported setup uses a Tailscale IPv4 address in `100.64.0.0/10` and an active Wi-Fi or Ethernet interface.
+2. Build from the reviewed source below, or get the artifact for a successful GitHub Actions run. Copy **MacAppSplit.app** into **/Applications**.
+3. Choose apps for direct access. Click **Enable** and approve the macOS session prompt. Check the addresses seen by your own server with two browsers.
+4. Close the window to keep the menu bar control. **Stop** or quit with ⌘Q to return routing to macOS and Tailscale.
 
-## Installation
+## Build locally
 
-1. Download `Splitroute-x.y.z.dmg` from [Releases](https://github.com/Tolib-N8/Splitroute/releases/latest) and drag Splitroute to Applications.
-2. The app is not signed with an Apple Developer ID, so macOS blocks it on first launch:
-   **System Settings → Privacy & Security → “Open Anyway”**. Or in Terminal:
-   ```sh
-   xattr -dr com.apple.quarantine /Applications/Splitroute.app
-   ```
-3. Follow the welcome screens: install the system component (the administrator password is needed once) and pick your apps.
-
-Requirements: macOS 15+, Apple Silicon.
-
-To remove the system component: **Settings → Remove system component…** or
-`sudo /Library/PrivilegedHelperTools/com.splitroute/splitroute-helper uninstall`.
-
-## How it works
-
-- The core is [sing-box](https://sing-box.sagernet.org) 1.14 in TUN mode, run as root by a launchd daemon.
-- Apps are matched with `process_path_regex` on the bundle path, including their helper processes.
-- A “VPN app” exit is a `direct` outbound with `bind_interface` set to that VPN's utun; “Direct” binds to Wi‑Fi/Ethernet.
-- The root helper accepts only the user's profile and builds the sing-box config itself — an arbitrary config cannot be passed in.
-- The core's DNS is published as a temporary SCDynamicStore key: if the core stops or crashes, macOS restores the previous DNS by itself.
-- Tailscale and local networks are left alone; Tailscale with an exit node selected also works as an exit.
-
-## Building
+Use a current Xcode installation with Swift 6 and Python 3. No account or signing key is needed to build locally.
 
 ```sh
-sh scripts/bundle.sh           # build/Splitroute.app (downloads and verifies sing-box)
-swift test                     # model, config generator (+ sing-box check), rules, fallback, scenarios
-sh scripts/strings.sh          # lists interface strings missing an English translation
-sh scripts/e2e.sh "AIRLINK VPN"   # live check after installing the component
-sh scripts/support.sh          # donation links from support.json → README, FUNDING.yml, app (PUBLISH=1)
+git clone https://github.com/Flyingfiish/MacAppSplit.git
+cd MacAppSplit
+./scripts/check.sh
+./scripts/package.sh
 ```
 
-## Limitations
+The build downloads the pinned sing-box archives from GitHub and checks their SHA-256 digests. The output is an arm64 DMG and checksum under `dist/`. The app has no updater. Install a reviewed newer build manually.
 
-- Safari and other WebKit apps go online through a shared system process, so they cannot be split across exits.
-  Use domain rules for them instead.
-- Connecting and changing servers is done in the VPN app itself.
-- Rejected and very short connections may not appear in the journal.
+## Privacy and limits
 
-<!-- support:start -->
-<!-- support:end -->
+- No remote checks, analytics, updater, donation feed, imported profiles, connection journal, external DNS servers or TCP control port. The app remembers selected paths and bundle IDs in user preferences.
+- A session-only helper runs an independently verified sing-box executable. No login item, launch daemon or sudoers entry is installed. While active, a local Tailscale status query runs every few seconds. Forwarded traffic and Tailscale itself still use the network.
+- The default for captured public traffic is the current device’s Tailscale interface. A direct rule requires a selected bundle path and the session user’s UID. Missing process information keeps traffic on the exit. Helpers outside the bundle, including shared WebKit processes, may use the exit.
+- Loss or change of the selected exit blocks captured traffic after detection. **There is no system-wide kill switch.** Existing connections, more specific routes, tunnel restarts, crashes and network changes can bypass that protection. DNS, private networks and the tailnet stay under system routing. Use tailnet ACLs for access restrictions.
 
-## License
-
-Splitroute is free and open source under the [MIT License](LICENSE).
-
-Third-party components keep their own licenses — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Independent fork of [Splitroute](https://github.com/Tolib-N8/Splitroute) 1.10.0. [MIT license](LICENSE) · [Third-party notices and corresponding source](THIRD_PARTY_NOTICES.md)

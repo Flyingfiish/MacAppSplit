@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source scripts/deps.sh
+
+python3 scripts/privacy.py
+case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64)  fetch_engine darwin-arm64 ;;
+    Darwin-x86_64) fetch_engine darwin-amd64 ;;
+    Linux-x86_64)  fetch_engine linux-amd64 ;;
+    *) echo "No pinned engine for this test host" >&2; exit 1 ;;
+esac
+export SING_BOX="$engine"
+"$SING_BOX" version
+swift test
+if [[ "$(uname -s)" == Darwin ]]; then
+    # Compile the exact authorization AppleScript without executing it or asking for privileges.
+    python3 scripts/bootstrap.py "$cache"
+    /usr/bin/osacompile -o "$cache/prompt.scpt" "$cache/prompt.applescript"
+    /bin/sh -n "$cache/bootstrap.sh"
+fi

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>MacAppSplit</title>
+  <defs>
+    <linearGradient id="base" x1="0.13" y1="0" x2="0.86" y2="1">
+      <stop stop-color="#106979"/><stop offset="0.49" stop-color="#0b434e"/><stop offset="1" stop-color="#132638"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#8ae6ce" stop-opacity=".63"/><stop offset=".5" stop-color="#1b6172" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#092330" stop-opacity=".85"/>
+    </linearGradient>
+    <linearGradient id="branch" x1="0.3" y1="1" x2="0.74" y2="0">
+      <stop stop-color="#25b6ac"/><stop offset="1" stop-color="#93fbdc"/>
+    </linearGradient>
+    <linearGradient id="white" x1="0" y1="0" x2=".3" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#c5eee9"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+    <path id="tile" d="M512 100C692 100 782 100 843 156C924 228 924 322 924 512S924 796 843 868C782 924 692 924 512 924S242 924 181 868C100 796 100 702 100 512S100 228 181 156C242 100 332 100 512 100Z"/>
+    <path id="turn" d="M377 688V651C377 573 427 537 504 537H620C698 537 724 484 724 424V324M620 418L724 312L828 418"/>
+    <path id="straight" d="M377 697V275M255 396L377 271L499 396"/>
+  </defs>
+  <use href="#tile" transform="translate(0 13)" fill="#001421" opacity=".34" filter="url(#shadow)"/>
+  <use href="#tile" fill="url(#base)" stroke="url(#edge)" stroke-width="8"/>
+  <g transform="translate(-18 2)" stroke-linejoin="round" stroke-linecap="round" stroke-width="66" fill="none">
+    <g stroke="#031e2b" transform="translate(0 18)" opacity=".53" filter="url(#shadow)">
+      <use href="#straight"/><use href="#turn"/><circle cx="377" cy="706" r="67"/>
+    </g>
+    <use href="#turn" stroke="url(#branch)"/>
+    <use href="#straight" stroke="url(#white)"/>
+    <circle cx="377" cy="707" r="70" stroke="#d3f6f1" stroke-width="52" fill="#114550"/>
+    <circle cx="377" cy="707" r="28" fill="#79f5d2"/>
+  </g>
+</svg>

@@ -1,30 +1,32 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
+var products: [Product] = []
+var targets: [Target] = [
+    .target(name: "LocalChannel"),
+    .target(
+        name: "MacAppSplitCore",
+        dependencies: ["LocalChannel"],
+        linkerSettings: [.linkedFramework("SystemConfiguration", .when(platforms: [.macOS]))]
+    ),
+    .testTarget(name: "MacAppSplitCoreTests", dependencies: ["MacAppSplitCore"])
+]
+
+// Linux can exercise the exact same policy generator, parser and IPC without an SDK or root.
+#if os(macOS)
+products += [
+    .executable(name: "MacAppSplit", targets: ["MacAppSplit"]),
+    .executable(name: "macappsplit-session", targets: ["MacAppSplitSession"])
+]
+targets += [
+    .executableTarget(name: "MacAppSplit", dependencies: ["MacAppSplitCore"]),
+    .executableTarget(name: "MacAppSplitSession", dependencies: ["MacAppSplitCore", "LocalChannel"])
+]
+#endif
+
 let package = Package(
-    name: "Splitroute",
+    name: "MacAppSplit",
     platforms: [.macOS(.v15)],
-    products: [
-        .executable(name: "Splitroute", targets: ["Splitroute"]),
-        .executable(name: "splitroute-helper", targets: ["splitroute-helper"]),
-    ],
-    targets: [
-        .target(
-            name: "SplitrouteCore",
-            linkerSettings: [.linkedFramework("SystemConfiguration")]
-        ),
-        .executableTarget(
-            name: "splitroute-helper",
-            dependencies: ["SplitrouteCore"]
-        ),
-        .executableTarget(
-            name: "Splitroute",
-            dependencies: ["SplitrouteCore"],
-            path: "Sources/SplitrouteApp"
-        ),
-        .testTarget(
-            name: "SplitrouteCoreTests",
-            dependencies: ["SplitrouteCore"]
-        ),
-    ]
+    products: products,
+    targets: targets
 )

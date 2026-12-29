@@ -1,10 +1,20 @@
-# Сторонние компоненты
+# Third-party notices
 
-| Компонент | Лицензия | Где используется | Исходники |
-|---|---|---|---|
-| [sing-box](https://github.com/SagerNet/sing-box) 1.14.3 | GPL-3.0-or-later | Ядро маршрутизации, отдельный исполняемый файл `Splitroute.app/Contents/Resources/sing-box` | https://github.com/SagerNet/sing-box/tree/v1.14.3 |
-| [Manrope](https://github.com/sharanda/manrope) | SIL Open Font License 1.1 | Шрифт интерфейса | https://github.com/google/fonts/tree/main/ofl/manrope |
-| [sing-geosite](https://github.com/SagerNet/sing-geosite), [sing-geoip](https://github.com/SagerNet/sing-geoip) | см. репозитории | Готовые наборы правил, скачиваются при включении | см. репозитории |
-| [Lucide](https://lucide.dev) «split» | ISC | Знак в иконке приложения | https://github.com/lucide-icons/lucide |
+MacAppSplit is an independent fork. No endorsement by Tailscale, Headscale, Splitroute or SagerNet is implied.
 
-sing-box запускается как отдельная программа и не связывается с кодом Splitroute. Тексты лицензий — в `Splitroute.app/Contents/Resources/licenses/` и в `Resources/licenses/` этого репозитория.
+## Splitroute
+
+MacAppSplit adapts the app catalog, Tailscale status parser, network selection, TUN configuration and JSON value type from [Splitroute 1.10.0](https://github.com/Tolib-N8/Splitroute/tree/65dd5192546c49bbb10a118b3511fa744cd00d7f). Copyright (c) 2026 Tolib-N8. The original MIT terms are in [LICENSE](LICENSE). The new MacAppSplit code is also distributed under those terms.
+
+## sing-box
+
+The macOS package contains an independent, unmodified sing-box 1.14.12 command-line executable. It runs as a separate process. MacAppSplit does not link to it. Its executable and source code remain under their own licenses. Copyright (C) 2022 by nekohasekai and contributors. See [the upstream notice](Resources/licenses/sing-box-LICENSE.txt) and the [GNU GPL version 3](Resources/licenses/GPL-3.0.txt). Upstream offers version 3 or later and includes an additional notice on naming and association.
+
+- [Upstream build and binaries](https://github.com/SagerNet/sing-box/releases/tag/v1.14.12)
+- [Exact source tree and build scripts](https://github.com/SagerNet/sing-box/tree/68c269c0f816ab3740a29f8531ba544e56694506)
+- [Source archive](https://codeload.github.com/SagerNet/sing-box/tar.gz/68c269c0f816ab3740a29f8531ba544e56694506)
+- [Module dependencies](https://github.com/SagerNet/sing-box/blob/68c269c0f816ab3740a29f8531ba544e56694506/go.mod) and [checksums](https://github.com/SagerNet/sing-box/blob/68c269c0f816ab3740a29f8531ba544e56694506/go.sum)
+
+The source archive is included in MacAppSplit.app/Contents/Resources/Source. The license texts are in Contents/Resources/Licenses. Use Finder’s “Show Package Contents” to access them. The reference checksums for both archives and the original executable are in [scripts/deps.sh](scripts/deps.sh). The executable is stored as data in the bundle and only executed after verification in the session directory.
+
+Tailscale, Headscale, Apple system frameworks and the Swift compiler are not redistributed here.
