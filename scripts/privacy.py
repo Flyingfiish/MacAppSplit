@@ -11,6 +11,7 @@ forbidden = {
     "background updater or telemetry": r"\b(?:SentrySDK|Sparkle|SUUpdater|AppCenter|TelemetryDeck|appcast\.json)\b",
     "traffic history": r"(?:core\.log|stats\.json|journal/|\.jsonl|\.pcap)",
     "IP control socket": r"\bsocket\s*\(\s*(?:PF|AF)_INET6?",
+    "synchronous Icon Services request": r"\bNSWorkspace\.shared\.icon\(",
 }
 errors = []
 for path in sorted(Path("Sources").rglob("*")):

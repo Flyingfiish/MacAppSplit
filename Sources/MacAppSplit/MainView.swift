@@ -178,14 +178,19 @@ private struct AppRow: View {
                 if let icon {
                     Image(nsImage: icon).resizable().interpolation(.high)
                 } else {
-                    Image(systemName: "app").resizable().padding(5).foregroundStyle(.secondary)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(accent.opacity(0.13))
+                        .overlay(Text(verbatim: String(app.name.prefix(1)).uppercased())
+                            .font(.system(size: 16, weight: .semibold)).foregroundStyle(accent))
+                        .padding(2)
                 }
             }
             .frame(width: 36, height: 36)
+            .accessibilityHidden(true)
             .task(id: app.path) {
-                // Keep Icon Services out of SwiftUI layout and periodic status updates.
-                guard icon == nil, !Task.isCancelled else { return }
-                icon = NSWorkspace.shared.icon(forFile: app.path)
+                guard icon == nil, let data = await AppIcons.shared.thumbnail(for: app),
+                      !Task.isCancelled else { return }
+                icon = NSImage(data: data)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: app.name).font(.body.weight(.medium)).lineLimit(1)

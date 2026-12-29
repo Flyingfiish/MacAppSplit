@@ -8,6 +8,48 @@ import MacAppSplitDesktop
 
 final class AppTests: XCTestCase {
     @MainActor
+    func testBundleIconIsLocalAndBounded() async throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent(UUID().uuidString + ".app", isDirectory: true)
+        let contents = folder.appendingPathComponent("Contents", isDirectory: true)
+        let resources = contents.appendingPathComponent("Resources", isDirectory: true)
+        try fm.createDirectory(at: resources, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: folder) }
+        let app = InstalledApp(path: folder.path, name: "Fixture", bundleID: "com.example.IconFixture")
+        let info = ["CFBundleIdentifier": app.bundleID, "CFBundlePackageType": "APPL",
+                    "CFBundleName": app.name, "CFBundleIconFile": "Fixture.icns"]
+        try PropertyListEncoder().encode(info).write(to: contents.appendingPathComponent("Info.plist"))
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let png = try Data(contentsOf: root.appendingPathComponent("Resources/AppIcon.png"))
+        func length(_ size: Int) -> Data {
+            var big = UInt32(size).bigEndian
+            return withUnsafeBytes(of: &big) { Data($0) }
+        }
+        // A single 1024px PNG representation in an ICNS container.
+        var image = Data("icns".utf8)
+        image.append(length(png.count + 16))
+        image.append(Data("ic10".utf8))
+        image.append(length(png.count + 8))
+        image.append(png)
+        let icon = resources.appendingPathComponent("Fixture.icns")
+        try image.write(to: icon)
+        XCTAssertEqual(AppIcons.iconFile("Fixture", in: resources), icon)
+        XCTAssertNil(AppIcons.iconFile("../Fixture", in: resources))
+        let link = resources.appendingPathComponent("Alias.icns")
+        try fm.createSymbolicLink(at: link, withDestinationURL: icon)
+        XCTAssertNil(AppIcons.iconFile("Alias", in: resources))
+        let data = await AppIcons.shared.thumbnail(for: app)
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(data)))
+        XCTAssertLessThanOrEqual(bitmap.pixelsWide, 96)
+        XCTAssertEqual(bitmap.pixelsWide, bitmap.pixelsHigh)
+        let other = InstalledApp(path: folder.path, name: app.name, bundleID: "com.example.Other")
+        let mismatch = await AppIcons.shared.thumbnail(for: other)
+        XCTAssertNil(mismatch)
+    }
+
+    @MainActor
     func testSelectionSearchAndReset() async throws {
         let suite = "MacAppSplit-Tests-" + UUID().uuidString
         let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
