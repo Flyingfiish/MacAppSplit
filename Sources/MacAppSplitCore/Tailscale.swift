@@ -80,14 +80,16 @@ public enum TailscaleStatus: Equatable, Sendable {
     }
 
     /// Synchronous local IPC via the installed CLI. Call on a worker, never on the main thread.
-    public static func read() -> Self {
+    public static func read(previous: Self? = nil) -> Self {
         guard geteuid() != 0 else { return .unavailable }
         guard let cli = cliPaths.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
             return .missingCLI
         }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: cli)
-        task.arguments = ["status", "--json"]
+        // Asking for all peers is only necessary to display the exit name. While routing,
+        // rely on a fresh self/ExitNodeStatus response and reuse only the original label.
+        task.arguments = ["status", "--json"] + (previous == nil ? [] : ["--peers=false"])
         task.environment = ProcessInfo.processInfo.environment.merging(["TAILSCALE_BE_CLI": "1"]) { _, new in new }
         let output = Pipe()
         task.standardOutput = output
@@ -111,6 +113,12 @@ public enum TailscaleStatus: Equatable, Sendable {
         } catch { return .unavailable }
         task.waitUntilExit()
         guard task.terminationStatus == 0 else { return .unavailable }
-        return parse(result)
+        return parse(result).reusingName(from: previous)
+    }
+
+    func reusingName(from previous: Self?) -> Self {
+        guard case .connected(let id, _) = self, case .connected(let lastID, let name) = previous,
+              lastID == id else { return self }
+        return .connected(id, name)
     }
 }

@@ -31,6 +31,17 @@ final class TailscaleTests: XCTestCase {
         XCTAssertNil(reading("local1", "bad id").identity)
     }
 
+    func testHeartbeatReusesOnlyLabelAndNeverStaleConnectivity() {
+        let previous = reading()
+        let compact = reading("Peer", "Ignored")
+        XCTAssertEqual(compact.reusingName(from: previous), previous)
+        let other = reading("exit1", "exit3")
+        XCTAssertEqual(other.reusingName(from: previous), other)
+        for value in [TailscaleStatus.unavailable, .offline, .noExit, .disconnected] {
+            XCTAssertEqual(value.reusingName(from: previous), value)
+        }
+    }
+
     func testStrictAddressSelection() {
         for value in ["100.64.0.1", "100.127.255.254"] {
             XCTAssertEqual(reading("100.66.11.73", value).identity?.address, value)

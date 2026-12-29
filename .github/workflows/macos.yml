@@ -27,6 +27,8 @@ jobs:
           swift --version
           xcodebuild -version
       - name: Check privacy rules, test and package MacAppSplit
+        env:
+          MACAPPSPLIT_PREVIEW_DIR: ${{ github.workspace }}/dist/Preview
         run: |
           ./scripts/check.sh
           ./scripts/package.sh

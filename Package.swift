@@ -20,7 +20,8 @@ products += [
 ]
 targets += [
     .executableTarget(name: "MacAppSplit", dependencies: ["MacAppSplitCore"]),
-    .executableTarget(name: "MacAppSplitSession", dependencies: ["MacAppSplitCore", "LocalChannel"])
+    .executableTarget(name: "MacAppSplitSession", dependencies: ["MacAppSplitCore", "LocalChannel"]),
+    .testTarget(name: "MacAppSplitAppTests", dependencies: ["MacAppSplit", "MacAppSplitCore"])
 ]
 #endif
 

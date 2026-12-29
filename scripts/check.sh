@@ -4,6 +4,9 @@ cd "$(dirname "$0")/.."
 source scripts/deps.sh
 
 python3 scripts/privacy.py
+python3 scripts/bootstrap.py "$cache"
+/bin/sh -n "$cache/bootstrap.sh"
+python3 scripts/test-bootstrap.py "$cache"
 case "$(uname -s)-$(uname -m)" in
     Darwin-arm64)  fetch_engine darwin-arm64 ;;
     Darwin-x86_64) fetch_engine darwin-amd64 ;;
@@ -15,7 +18,5 @@ export SING_BOX="$engine"
 swift test
 if [[ "$(uname -s)" == Darwin ]]; then
     # Compile the exact authorization AppleScript without executing it or asking for privileges.
-    python3 scripts/bootstrap.py "$cache"
     /usr/bin/osacompile -o "$cache/prompt.scpt" "$cache/prompt.applescript"
-    /bin/sh -n "$cache/bootstrap.sh"
 fi

@@ -129,6 +129,46 @@ final class ConfigTests: XCTestCase {
         XCTAssertEqual(try session.evaluate(start, network: active), try session.evaluate(duplicate, network: active))
     }
 
+    func testHeartbeatsKeepConnectionsAndPolicyChangesRequireNewTunnel() throws {
+        var session = try session()
+        let current = try XCTUnwrap(session.update(start, network: active, previous: nil))
+        let initialIP = session.address
+        let first = InterfaceAddress("utun33", initialIP, prefix: 30)
+        let running = NetworkState(addresses: [first, local, tail], routedInterfaces: ["utun33", "en0"])
+        XCTAssertNil(try session.update(start, network: running, previous: current))
+        XCTAssertEqual(session.address, initialIP)
+        let paused = RoutingRequest(identity: nil, applications: [application])
+        let blocked = try XCTUnwrap(session.update(paused, network: running, previous: current))
+        XCTAssertEqual(blocked.state, .blocked)
+        XCTAssertNotEqual(initialIP, session.address)
+        let second = InterfaceAddress("utun34", session.address, prefix: 30)
+        let restored = NetworkState(addresses: [second, local, tail], routedInterfaces: ["en0"])
+        XCTAssertNil(try session.update(paused, network: restored, previous: blocked))
+        let resumed = try XCTUnwrap(session.update(start, network: restored, previous: blocked))
+        XCTAssertEqual(resumed, current)
+        XCTAssertEqual(session.address, initialIP)
+    }
+
+    func testPhysicalHandoverUpdatesTheBoundRoute() throws {
+        var session = try session()
+        let initial = try XCTUnwrap(session.update(start, network: active, previous: nil))
+        let alt = InterfaceAddress("en7", "172.20.1.23", prefix: 24)
+        let network = NetworkState(addresses: [local, alt, tail], routedInterfaces: ["en7", "en0"])
+        let updated = try XCTUnwrap(session.update(start, network: network, previous: initial))
+        XCTAssertEqual(updated.state, .active(tunnel: "utun21", physical: "en7"))
+        let routes = try XCTUnwrap(updated.json["outbounds"]?.values)
+        XCTAssertEqual(routes.first?["bind_interface"], "en7")
+        XCTAssertEqual(routes.last?["bind_interface"], "utun21")
+    }
+
+    func testClearSelectionDoesNotCreateCatchAllDirectRule() throws {
+        let config = try session().evaluate(.init(identity: identity, applications: []), network: active)
+        let rules = try XCTUnwrap(config.json["route"]?["rules"]?.values)
+        XCTAssertEqual(rules.filter { $0["outbound"] == "physical" }.count, 1)
+        XCTAssertEqual(rules.first?["process_path_regex"], .strings(ConfigBuilder.transports))
+        XCTAssertEqual(config.json["route"]?["final"], "exit")
+    }
+
     func testSingBoxAcceptsAllModes() throws {
         guard let executable = ProcessInfo.processInfo.environment["SING_BOX"] else {
             throw XCTSkip("Set SING_BOX to run the engine schema checks")

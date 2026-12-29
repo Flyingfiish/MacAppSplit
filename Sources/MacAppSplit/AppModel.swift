@@ -21,6 +21,7 @@ final class AppModel: ObservableObject {
     @Published var selectedOnly = false
 
     private let client = SessionClient()
+    private let preferences: UserDefaults
     private let defaultsKey = "directAppBundleIDsByPath"
     private var started = false
     private var refreshing = false
@@ -29,6 +30,21 @@ final class AppModel: ObservableObject {
     private var heartbeat: Task<Void, Never>?
     private var activity: NSObjectProtocol?
     private var generation = 0
+
+    init() { preferences = .standard }
+
+    #if DEBUG
+    // Test data is injected into the view model only. The release executable has no demo mode.
+    init(testApps: [InstalledApp], selection: [String: String], reading: Reading,
+         session: SessionState, preferences: UserDefaults) {
+        self.preferences = preferences
+        self.apps = testApps
+        self.selected = selection
+        self.reading = reading
+        self.state = session
+        self.started = true
+    }
+    #endif
 
     var running: Bool {
         switch state {
@@ -62,7 +78,7 @@ final class AppModel: ObservableObject {
     func load() {
         guard !started else { return }
         started = true
-        let saved = UserDefaults.standard.dictionary(forKey: defaultsKey) as? [String: String] ?? [:]
+        let saved = preferences.dictionary(forKey: defaultsKey) as? [String: String] ?? [:]
         if saved.count <= Exceptions.limit {
             selected = saved.filter { Exceptions.accepts($0.key) && !$0.value.isEmpty }
         }
@@ -96,8 +112,8 @@ final class AppModel: ObservableObject {
     }
 
     private func save() {
-        if selected.isEmpty { UserDefaults.standard.removeObject(forKey: defaultsKey) }
-        else { UserDefaults.standard.set(selected, forKey: defaultsKey) }
+        if selected.isEmpty { preferences.removeObject(forKey: defaultsKey) }
+        else { preferences.set(selected, forKey: defaultsKey) }
         guard running else { return }
         syncing = true
         debounce?.cancel()

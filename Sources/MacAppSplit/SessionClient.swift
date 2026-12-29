@@ -76,8 +76,8 @@ struct Reading: Sendable {
     let status: TailscaleStatus
     let network: NetworkState
 
-    static func local() -> Self {
-        Self(status: .read(), network: .current())
+    static func local(previous: TailscaleStatus? = nil) -> Self {
+        Self(status: .read(previous: previous), network: .current())
     }
 
     var ready: Bool {
@@ -93,6 +93,7 @@ struct Refresh: Sendable {
 /// Serial ownership keeps CLI, socket I/O, engine validation and authorization off the UI thread.
 actor SessionClient {
     private var channel: SessionChannel?
+    private var original: TailscaleStatus?
 
     func refresh(apps: [String], activating identity: ExitIdentity? = nil) -> Refresh {
         if let identity {
@@ -108,9 +109,10 @@ actor SessionClient {
                 _ = stop()
                 return .init(reading: now, state: .failed(.noTunnel))
             }
+            original = now.status
             return sync(reading: now, apps: apps)
         }
-        return sync(reading: .local(), apps: apps)
+        return sync(reading: .local(previous: original), apps: apps)
     }
 
     private func sync(reading: Reading, apps: [String]) -> Refresh {
@@ -119,17 +121,18 @@ actor SessionClient {
             let request = RoutingRequest(identity: reading.status.identity, applications: apps)
             try connection.send(Command.apply(request))
             let state = try connection.receive(SessionState.self)
-            if case .failed = state { channel = nil }
+            if case .failed = state { channel = nil; original = nil }
             return .init(reading: reading, state: state)
         } catch {
             channel = nil
+            original = nil
             return .init(reading: reading, state: .failed(.interrupted))
         }
     }
 
     func stop() -> SessionState {
         guard let connection = channel else { return .stopped }
-        defer { channel = nil }
+        defer { channel = nil; original = nil }
         do {
             try connection.send(Command.stop)
             return try connection.receive(SessionState.self, timeout: 5_000)
