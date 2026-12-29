@@ -62,6 +62,11 @@ public final class SessionChannel {
 
     deinit { mas_close(descriptor) }
 
+    /// Only call in a helper process that exits when this channel closes.
+    public func endOnTerminationSignal() throws {
+        guard mas_watch_termination(descriptor) == 0 else { throw SessionError.unavailable }
+    }
+
     public func send<T: Encodable>(_ value: T, timeout: Int32 = 5_000) throws {
         let data = try JSONEncoder().encode(value)
         guard (1...Self.maximum).contains(data.count) else { throw SessionError.invalidMessage }

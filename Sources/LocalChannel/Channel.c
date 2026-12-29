@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <stddef.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -131,21 +132,57 @@ int mas_write(int fd, const void *source, size_t count, int ms) {
 
 void mas_close(int fd) { close(fd); }
 
+// Only the one-session helper installs these handlers. Closing the channel for I/O wakes poll()
+// and lets Swift unwind and stop the child normally. Caught signals reset on exec of the engine.
+static volatile sig_atomic_t active_channel = -1;
+
+static void interrupt_session(int signal_number) {
+    (void)signal_number;
+    int saved = errno;
+    int fd = active_channel;
+    if (fd >= 0) shutdown(fd, SHUT_RDWR);
+    errno = saved;
+}
+
+int mas_watch_termination(int fd) {
+    struct sigaction action = {0};
+    action.sa_handler = interrupt_session;
+    sigemptyset(&action.sa_mask);
+    active_channel = fd;
+    if (sigaction(SIGTERM, &action, NULL) < 0 ||
+        sigaction(SIGINT, &action, NULL) < 0 ||
+        sigaction(SIGHUP, &action, NULL) < 0) return -1;
+    return 0;
+}
+
 #include <sys/file.h>
 #include <sys/stat.h>
+
+#ifdef __APPLE__
+static const char *lock_path = "/private/var/run/io.github.flyingfiish.MacAppSplit.lock";
+#endif
 
 // Never put a privileged lock in a user-writable directory. Only an empty file survives a crash.
 int mas_session_lock(void) {
 #ifdef __APPLE__
-    const char *path = "/private/var/run/io.github.flyingfiish.MacAppSplit.lock";
-    int fd = open(path, O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_RDWR, 0600);
+    int fd = open(lock_path, O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_RDWR, 0600);
     if (fd < 0) return -1;
+    if (flock(fd, LOCK_EX | LOCK_NB)) return discard(fd);
     struct stat s;
     if (fstat(fd, &s) || !S_ISREG(s.st_mode) || s.st_uid != 0 || s.st_nlink != 1)
         return discard(fd);
-    if (flock(fd, LOCK_EX | LOCK_NB)) return discard(fd);
     return fd;
 #else
     return -1;
 #endif
+}
+
+void mas_release_session_lock(int fd) {
+#ifdef __APPLE__
+    struct stat held, path;
+    if (fstat(fd, &held) == 0 && lstat(lock_path, &path) == 0 &&
+        held.st_dev == path.st_dev && held.st_ino == path.st_ino)
+        unlink(lock_path);
+#endif
+    mas_close(fd);
 }

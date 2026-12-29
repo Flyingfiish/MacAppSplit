@@ -8,7 +8,7 @@ private func serve(channel: SessionChannel, directory: URL, owner: uid_t) throws
         try channel.send(Greeting.failure(.busy))
         return
     }
-    defer { mas_close(lock) }
+    defer { mas_release_session_lock(lock) }
     try channel.send(Greeting.ready)
     let engine = try Engine(directory: directory, image: channel.receiveEngine())
     defer { engine.close() }
@@ -54,6 +54,7 @@ private func run() throws {
         _ = rmdir(directory.path)
     }
     let channel = try SessionChannel(path: args[2], owner: uid, pid: pid)
+    try channel.endOnTerminationSignal()
     do {
         try serve(channel: channel, directory: directory, owner: uid)
     } catch let reason as SessionFailure {

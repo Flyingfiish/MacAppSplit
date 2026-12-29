@@ -4,18 +4,23 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      native:
+        description: Run tests on Apple Silicon as well as building for it
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: macappsplit-${{ github.workflow }}-${{ github.ref }}
+  group: macappsplit-${{ github.workflow }}-${{ github.ref }}${{ inputs.native && '-native' || '' }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: Test on macOS and package for Apple Silicon
-    runs-on: macos-26-intel
+    runs-on: ${{ inputs.native && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,6 +34,7 @@ jobs:
       - name: Check privacy rules, test and package MacAppSplit
         env:
           MACAPPSPLIT_PREVIEW_DIR: ${{ github.workspace }}/dist/Preview
+          MACAPPSPLIT_SMOKE_SESSION: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && '1' || '0' }}
         run: |
           ./scripts/check.sh
           ./scripts/package.sh
