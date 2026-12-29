@@ -125,7 +125,7 @@ private struct RouteHeader: View {
     @ObservedObject var model: AppModel
     private var color: Color {
         if model.blocked || model.reading?.ready == false { return .orange }
-        return model.running ? accent : .secondary
+        return model.running ? accent : Color(nsColor: .secondaryLabelColor)
     }
 
     var body: some View {
@@ -159,7 +159,7 @@ private struct RouteHeader: View {
             .disabled(!model.ready)
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .tint(model.running ? .secondary : accent)
+            .tint(model.running ? Color(nsColor: .systemGray) : accent)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 21)
@@ -170,11 +170,23 @@ private struct RouteHeader: View {
 private struct AppRow: View {
     let app: InstalledApp
     @Binding var selected: Bool
+    @State private var icon: NSImage?
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
-                .resizable().interpolation(.high).frame(width: 36, height: 36)
+            Group {
+                if let icon {
+                    Image(nsImage: icon).resizable().interpolation(.high)
+                } else {
+                    Image(systemName: "app").resizable().padding(5).foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 36, height: 36)
+            .task(id: app.path) {
+                // Keep Icon Services out of SwiftUI layout and periodic status updates.
+                guard icon == nil, !Task.isCancelled else { return }
+                icon = NSWorkspace.shared.icon(forFile: app.path)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: app.name).font(.body.weight(.medium)).lineLimit(1)
                 Text(verbatim: app.bundleID).font(.caption).foregroundStyle(.secondary)
@@ -183,7 +195,7 @@ private struct AppRow: View {
             Spacer(minLength: 8)
             Text(selected ? L("Напрямую", "Direct") : "Exit Node")
                 .font(.callout.weight(selected ? .medium : .regular))
-                .foregroundStyle(selected ? accent : Color.secondary)
+                .foregroundStyle(selected ? accent : Color(nsColor: .secondaryLabelColor))
             Toggle(L("Напрямую", "Direct") + " · " + app.name, isOn: $selected)
                 .labelsHidden().toggleStyle(.switch).controlSize(.small)
         }
