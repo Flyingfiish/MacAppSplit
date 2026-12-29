@@ -22,6 +22,11 @@ resources="$app/Contents/Resources"
 mkdir -p "$mac" "$resources/Licenses" "$resources/Source" "$PWD/dist"
 install -m 755 "$bin/MacAppSplit" "$mac/MacAppSplit"
 install -m 755 "$bin/macappsplit-session" "$mac/macappsplit-session"
+strings -a "$mac/macappsplit-session" > "$stage/helper-strings"
+if grep -E '/(opt/homebrew|usr/local)/bin/tailscale|/Tailscale.app/Contents/MacOS/Tailscale|TAILSCALE_BE_CLI|/usr/bin/osascript|/bin/sh$' "$stage/helper-strings"; then
+    echo "Unexpected desktop or shell code linked to the privileged helper" >&2
+    exit 1
+fi
 for executable in "$mac/MacAppSplit" "$mac/macappsplit-session" "$engine"; do
     lipo "$executable" -verify_arch arm64
 done

@@ -1,4 +1,5 @@
 import MacAppSplitCore
+import MacAppSplitDesktop
 
 extension SessionFailure {
     var message: String {

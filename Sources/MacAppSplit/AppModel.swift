@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import MacAppSplitCore
+import MacAppSplitDesktop
 
 func L(_ ru: String, _ en: String) -> String {
     Locale.preferredLanguages.first?.hasPrefix("ru") == true ? ru : en

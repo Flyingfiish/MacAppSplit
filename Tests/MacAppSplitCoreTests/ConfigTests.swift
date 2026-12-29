@@ -174,6 +174,11 @@ final class ConfigTests: XCTestCase {
             throw XCTSkip("Set SING_BOX to run the engine schema checks")
         }
         let session = try session()
+        if let path = ProcessInfo.processInfo.environment["MACAPPSPLIT_LOOPBACK_FIXTURE"] {
+            let localUser = try Session(start: start, network: active, uid: Int(getuid()))
+            let fixture = try localUser.evaluate(start, network: active)
+            try fixture.json.encoded().write(to: URL(fileURLWithPath: path), options: .atomic)
+        }
         let ipv6 = NetworkState(addresses: [local, tail, .init("en0", "2001:db8::1"),
                                            .init("utun21", "fd7a:115c:a1e0::3")], routedInterfaces: ["en0"])
         let empty = RoutingRequest(identity: identity, applications: [])

@@ -1,5 +1,6 @@
 import Foundation
 import MacAppSplitCore
+import MacAppSplitDesktop
 
 /// The macOS authentication dialog owns the password. There is no installer, privilege cache,
 /// login item, launch daemon or credential in this app.

@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import MacAppSplitCore
+import MacAppSplitDesktop
 
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

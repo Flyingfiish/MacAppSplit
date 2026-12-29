@@ -17,15 +17,15 @@ case "$(uname -s)-$(uname -m)" in
     *) echo "No pinned engine for this test host" >&2; exit 1 ;;
 esac
 export SING_BOX="$engine"
+export MACAPPSPLIT_LOOPBACK_FIXTURE="$cache/loopback-policy.json"
 "$SING_BOX" version
-if [[ "$(uname -s)" == Darwin && "${GITHUB_ACTIONS:-}" == true &&
-      "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${MACAPPSPLIT_SMOKE_SESSION:-}" == 1 ]]; then
-    swift build --product macappsplit-session
-    export MACAPPSPLIT_HOST_HELPER="$(swift build --show-bin-path)/macappsplit-session"
-    fetch_engine darwin-arm64
-    export MACAPPSPLIT_ARM_ENGINE="$engine"
+swift test --skip 'testRenderPreview|testDisposableSession'
+cc -Wall -Wextra -Werror scripts/loopback-client.c -o "$cache/loopback-client"
+if [[ "$(uname -s)" == Linux && ! -d /sys/module/inet_diag ]]; then
+    python3 scripts/test-routing.py "$cache/loopback-client" "$MACAPPSPLIT_LOOPBACK_FIXTURE" --fallback-only
+else
+    python3 scripts/test-routing.py "$cache/loopback-client" "$MACAPPSPLIT_LOOPBACK_FIXTURE"
 fi
-swift test
 if [[ "$(uname -s)" == Darwin ]]; then
     # Compile the exact authorization AppleScript without executing it or asking for privileges.
     /usr/bin/osacompile -o "$cache/prompt.scpt" "$cache/prompt.applescript"

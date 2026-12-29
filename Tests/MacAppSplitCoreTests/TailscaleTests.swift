@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
-@testable import MacAppSplitCore
+import MacAppSplitCore
+@testable import MacAppSplitDesktop
 
 final class TailscaleTests: XCTestCase {
     private let fixture = """

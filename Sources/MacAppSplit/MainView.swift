@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import MacAppSplitCore
+import MacAppSplitDesktop
 
 private let accent = Color(red: 0.02, green: 0.51, blue: 0.48)
 

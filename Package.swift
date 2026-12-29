@@ -9,7 +9,9 @@ var targets: [Target] = [
         dependencies: ["LocalChannel"],
         linkerSettings: [.linkedFramework("SystemConfiguration", .when(platforms: [.macOS]))]
     ),
-    .testTarget(name: "MacAppSplitCoreTests", dependencies: ["MacAppSplitCore"])
+    // CLI execution and bundle discovery belong in the user process only.
+    .target(name: "MacAppSplitDesktop", dependencies: ["MacAppSplitCore"]),
+    .testTarget(name: "MacAppSplitCoreTests", dependencies: ["MacAppSplitCore", "MacAppSplitDesktop"])
 ]
 
 // Linux can exercise the exact same policy generator, parser and IPC without an SDK or root.
@@ -19,9 +21,9 @@ products += [
     .executable(name: "macappsplit-session", targets: ["MacAppSplitSession"])
 ]
 targets += [
-    .executableTarget(name: "MacAppSplit", dependencies: ["MacAppSplitCore"]),
+    .executableTarget(name: "MacAppSplit", dependencies: ["MacAppSplitCore", "MacAppSplitDesktop"]),
     .executableTarget(name: "MacAppSplitSession", dependencies: ["MacAppSplitCore", "LocalChannel"]),
-    .testTarget(name: "MacAppSplitAppTests", dependencies: ["MacAppSplit", "MacAppSplitCore"])
+    .testTarget(name: "MacAppSplitAppTests", dependencies: ["MacAppSplit", "MacAppSplitCore", "MacAppSplitDesktop"])
 ]
 #endif
 

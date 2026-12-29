@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 import XCTest
 import MacAppSplitCore
+import MacAppSplitDesktop
 @testable import MacAppSplit
 
 final class AppTests: XCTestCase {
