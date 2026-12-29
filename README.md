@@ -2,7 +2,7 @@
 
 # MacAppSplit
 
-[Русский](README.ru.md) · [Builds](https://github.com/Flyingfiish/MacAppSplit/actions/workflows/macos.yml) · [Manual verification in Russian](docs/VERIFY.ru.md)
+[Русский](README.ru.md) · [Builds](https://github.com/Flyingfiish/MacAppSplit/actions/workflows/macos.yml) · [Security model](SECURITY.md) · [Manual verification in Russian](docs/VERIFY.ru.md)
 
 Choose which Mac apps connect directly while you use an exit node in the official Tailscale client. Keep your existing Headscale login, control server, exit node, DNS and Tailscale menu. MacAppSplit reads local status and never asks for a Headscale key.
 
@@ -26,7 +26,7 @@ cd MacAppSplit
 ./scripts/package.sh
 ```
 
-The build downloads the pinned sing-box archives from GitHub and checks their SHA-256 digests. The output is an arm64 DMG and checksum under `dist/`. The app has no updater. Install a reviewed newer build manually.
+The build downloads the pinned sing-box archives from GitHub and checks their SHA-256 digests. The output is an arm64 DMG and checksum under `dist/`. After copying the app to Applications, run `./scripts/verify-app.sh` from the reviewed checkout for an offline integrity check. The app has no updater. Install a reviewed newer build manually.
 
 ## Privacy and limits
 

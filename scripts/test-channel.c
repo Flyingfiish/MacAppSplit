@@ -2,9 +2,39 @@
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+static int check_peer_process(void) {
+    char directory[] = "/tmp/macappsplit.ipc.XXXXXX";
+    if (!mkdtemp(directory)) return 1;
+    char path[96];
+    snprintf(path, sizeof(path), "%s/control", directory);
+    int listener = mas_listen(path);
+    if (listener < 0) { rmdir(directory); return 2; }
+    pid_t parent = getpid();
+    pid_t child = fork();
+    if (child == 0) {
+        mas_close(listener);
+        int fd = mas_connect(path, getuid(), parent);
+        if (fd < 0) _exit(3);
+        if (mas_write(fd, "ok", 2, 2000)) _exit(4);
+        mas_close(fd);
+        _exit(0);
+    }
+    int peer = child > 0 ? mas_accept(listener, getuid(), 3000) : -1;
+    mas_close(listener);
+    unlink(path);
+    rmdir(directory);
+    char bytes[2] = {0};
+    int success = peer >= 0 && !mas_read(peer, bytes, 2, 3000) && bytes[0] == 'o' && bytes[1] == 'k';
+    if (peer >= 0) mas_close(peer);
+    int status;
+    return child < 0 || waitpid(child, &status, 0) != child ||
+        !WIFEXITED(status) || WEXITSTATUS(status) != 0 || !success;
+}
 
 // No root or system network resources. Exercise the exact termination hook in a child.
 static int check_signal(int signum) {
@@ -34,6 +64,8 @@ static int check_signal(int signum) {
 }
 
 int main(void) {
+    if (check_peer_process()) { fputs("Cross-process handshake failed\n", stderr); return 1; }
+    puts("Cross-process handshake passed");
     if (check_signal(SIGTERM) || check_signal(SIGINT) || check_signal(SIGHUP)) return 1;
     puts("Session termination signal tests passed");
     return 0;

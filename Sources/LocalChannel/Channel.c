@@ -70,8 +70,18 @@ static int identify(int fd, uid_t uid, pid_t pid) {
 }
 
 int mas_listen(const char *path) { return endpoint(path, 1); }
+static const unsigned char greeting[] = {'M', 'A', 'S', 1};
+
 int mas_connect(const char *path, uid_t uid, pid_t pid) {
-    return identify(endpoint(path, 0), uid, pid);
+    int fd = identify(endpoint(path, 0), uid, 0);
+    if (fd < 0) return -1;
+    // Darwin's LOCAL_PEERPID is the last process to operate on the peer socket. Before the
+    // listener accepts and writes it need not identify the GUI. Wait for its fixed preamble,
+    // then verify both UID and PID before accepting any commands or engine data.
+    unsigned char received[sizeof(greeting)];
+    if (mas_read(fd, received, sizeof(received), 15000)) return discard(fd);
+    if (memcmp(received, greeting, sizeof(greeting))) { errno = EPROTO; return discard(fd); }
+    return identify(fd, uid, pid);
 }
 
 static int64_t millis(void) {
@@ -95,7 +105,10 @@ static int ready(int fd, short events, int64_t end) {
 
 int mas_accept(int fd, uid_t uid, int ms) {
     if (ready(fd, POLLIN, millis() + ms) < 0) return -1;
-    return identify(configure(accept(fd, NULL, NULL)), uid, 0);
+    int peer = identify(configure(accept(fd, NULL, NULL)), uid, 0);
+    if (peer < 0) return -1;
+    if (mas_write(peer, greeting, sizeof(greeting), 2000)) return discard(peer);
+    return peer;
 }
 
 int mas_read(int fd, void *target, size_t count, int ms) {

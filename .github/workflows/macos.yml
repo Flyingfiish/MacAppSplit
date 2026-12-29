@@ -32,6 +32,7 @@ jobs:
           swift --version
           xcodebuild -version
       - name: Verify the privacy rules and test local TCP and UDP routing
+        id: core
         run: ./scripts/check.sh
       - name: Test the disposable helper without changing system routes
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -45,6 +46,7 @@ jobs:
           export MACAPPSPLIT_ARM_ENGINE="$engine"
           swift test --skip-build --filter testDisposableSession
       - name: Render the macOS window with fictional data
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
         timeout-minutes: 3
         env:
           MACAPPSPLIT_PREVIEW_DIR: ${{ github.workspace }}/dist/Preview

@@ -4,9 +4,9 @@ import Foundation
 /// imported configuration, log files, probes, remote assets, endpoints or unbound routes.
 enum ConfigBuilder {
     static let bypassNetworks = [
-        "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
+        "10.0.0.0/8", "127.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
         "100.64.0.0/10", "224.0.0.0/4", "255.255.255.255/32",
-        "fe80::/10", "fc00::/7", "ff00::/8"
+        "::1/128", "fe80::/10", "fc00::/7", "ff00::/8"
     ]
 
     // Keep the installed VPN's own transport out of recursive routing, even while blocked.
@@ -16,10 +16,13 @@ enum ConfigBuilder {
         #"^/Applications/Tailscale\.app/Contents/PlugIns/IPNExtension\.appex/Contents/MacOS/IPNExtension$"#
     ]
 
-    static func build(address: String, tunnel: String?, network: NetworkState, patterns: [String], uid: Int) -> Configuration {
+    static func build(address: String, tunnel: String?, network: NetworkState,
+                      patterns: [String], uid: Int) throws -> Configuration {
+        guard let ip = IPv4.parse(address) else { throw SessionFailure.noAddress }
+        let address6 = NetworkState.ipv6Prefix(for: ip) + ":1/126"
         let inbound: JSONValue = [
             "type": "tun", "tag": "tun-in", "stack": "gvisor",
-            "address": .strings([address + "/30", "fdfe:dcba:9876::1/126"]),
+            "address": .strings([address + "/30", address6]),
             "mtu": 1400, "auto_route": true, "strict_route": false,
             "dns_mode": "disabled", "route_exclude_address": .strings(bypassNetworks)
         ]

@@ -1,12 +1,11 @@
 #!/bin/bash
-# Build time only. Sourced from the repository root.
+# Build and offline verification helpers. Sourcing this file performs no I/O.
 set -euo pipefail
 
 version=1.14.12
 revision=68c269c0f816ab3740a29f8531ba544e56694506
 source_sha=2684f51119544bca7a5a71d3b9aff12eca1b776b4681a18626d24557a8cd14b1
 cache="$PWD/.build-tools"
-mkdir -p "$cache"
 
 verify_file() {
     local file="$1" expected="$2" actual
@@ -19,6 +18,7 @@ verify_file() {
 
 fetch_verified() {
     local url="$1" file="$2" expected="$3" temp
+    mkdir -p "$cache"
     if [[ ! -f "$file" ]]; then
         temp=$(mktemp "$cache/download.XXXXXXXX")
         curl -q --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
@@ -29,8 +29,8 @@ fetch_verified() {
     verify_file "$file" "$expected"
 }
 
-fetch_engine() {
-    local platform="$1" base="sing-box-$version-$1" archive_sha engine_sha
+engine_checksums() {
+    local platform="$1"
     case "$platform" in
         darwin-arm64)
             archive_sha=3adef96d98ba1801b4f6af092a43f98d72bfffd773ce5b8a1e1f3b6f055c5e82
@@ -43,6 +43,11 @@ fetch_engine() {
             engine_sha=e65b2468a3da341e2e12f0497014d3ce8456d512483f512f4e629721e61ebe0c ;;
         *) echo "Unsupported platform $platform" >&2; return 1 ;;
     esac
+}
+
+fetch_engine() {
+    local base="sing-box-$version-$1" archive_sha engine_sha
+    engine_checksums "$1"
     fetch_verified "https://github.com/SagerNet/sing-box/releases/download/v$version/$base.tar.gz" \
         "$cache/$base.tar.gz" "$archive_sha"
     engine="$cache/$base"

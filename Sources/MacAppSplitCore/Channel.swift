@@ -35,7 +35,7 @@ public final class SessionListener {
 
     deinit { closeListener() }
 
-    public func accept(owner: uid_t, timeout: Int32 = 8_000) throws -> SessionChannel {
+    public func accept(owner: uid_t, timeout: Int32 = 12_000) throws -> SessionChannel {
         guard descriptor >= 0 else { throw SessionError.unavailable }
         defer { closeListener() }
         return try SessionChannel(descriptor: mas_accept(descriptor, owner, timeout))
@@ -44,6 +44,7 @@ public final class SessionListener {
 
 public enum SessionError: Error, Equatable, Sendable {
     case unavailable, interrupted, invalidMessage
+    case connection(Int32)
 }
 
 public final class SessionChannel {
@@ -51,7 +52,7 @@ public final class SessionChannel {
     private let descriptor: Int32
 
     fileprivate init(descriptor: Int32) throws {
-        guard descriptor >= 0 else { throw SessionError.unavailable }
+        guard descriptor >= 0 else { throw SessionError.connection(errno) }
         self.descriptor = descriptor
     }
 

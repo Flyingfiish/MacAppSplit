@@ -50,7 +50,7 @@ public struct Session: Sendable {
             return pattern
         }
         let tunnel = pinned == request.identity ? network.tunnel(for: request.identity) : nil
-        return ConfigBuilder.build(address: address, tunnel: tunnel, network: network, patterns: patterns, uid: uid)
+        return try ConfigBuilder.build(address: address, tunnel: tunnel, network: network, patterns: patterns, uid: uid)
     }
 
     /// Alternate free subnets on reload. The new utun address provides a local acknowledgement

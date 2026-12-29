@@ -2,7 +2,7 @@
 
 # MacAppSplit
 
-[English](README.md) · [Сборки](https://github.com/Flyingfiish/MacAppSplit/actions/workflows/macos.yml) · [Проверка на своём Mac](docs/VERIFY.ru.md)
+[English](README.md) · [Сборки](https://github.com/Flyingfiish/MacAppSplit/actions/workflows/macos.yml) · [Модель безопасности](SECURITY.md) · [Проверка на своём Mac](docs/VERIFY.ru.md)
 
 Выбери приложения, которым нужен прямой выход в интернет. Остальные перехваченные соединения пойдут через Exit Node в официальном Tailscale. Клиент Tailscale, вход в Headscale, выбор узла и настройки DNS остаются прежними. Ключ Headscale не нужен.
 
@@ -26,7 +26,7 @@ cd MacAppSplit
 ./scripts/package.sh
 ```
 
-Скрипты сборки скачивают с GitHub архивы закреплённой версии sing-box и сверяют SHA-256. В `dist/` появятся DMG и контрольная сумма. Обновления устанавливаются вручную.
+Скрипты сборки скачивают с GitHub архивы закреплённой версии sing-box и сверяют SHA-256. В `dist/` появятся DMG и контрольная сумма. После установки запусти `./scripts/verify-app.sh` из проверенной копии исходников для офлайн-проверки. Обновления устанавливаются вручную.
 
 ## Безопасность и ограничения
 

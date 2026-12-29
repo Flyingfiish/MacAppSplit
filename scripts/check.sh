@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/deps.sh
+mkdir -p "$cache"
 
 python3 scripts/privacy.py
 python3 scripts/bootstrap.py "$cache"

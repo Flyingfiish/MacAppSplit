@@ -74,6 +74,8 @@ final class ConfigTests: XCTestCase {
         let third = InterfaceAddress("utun9", "192.0.2.1", prefix: 30)
         XCTAssertEqual(NetworkState(addresses: [first], routedInterfaces: []).freeAddress, "203.0.113.1")
         XCTAssertNil(NetworkState(addresses: [first, second, third], routedInterfaces: []).freeAddress)
+        let ipv6 = InterfaceAddress("utun2", "fdb8:40ae:546c:c612::1", prefix: 64)
+        XCTAssertEqual(NetworkState(addresses: [ipv6], routedInterfaces: []).freeAddress, "198.19.254.1")
     }
 
     func testNoControlServersResolversOrUnboundOutbounds() throws {

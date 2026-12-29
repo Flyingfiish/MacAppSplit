@@ -77,8 +77,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - --timestamp=none "$app"
-codesign --verify --strict --deep --verbose=2 "$app"
-verify_file "$mac/macappsplit-session" "$digest"
+./scripts/verify-app.sh "$app"
 cmp "$engine" "$resources/sing-box"
 cmp "$source_archive" "$resources/Source/$(basename "$source_archive")"
 

@@ -69,13 +69,21 @@ public struct NetworkState: Equatable, Sendable {
         }
     }
 
-    /// Called only at session creation. Never take over another tunnel's subnet.
+    // Each candidate has a separate local IPv6 subnet, including during a reload. Do not
+    // reuse the well-known example subnet that other sing-box clients commonly install.
+    static func ipv6Prefix(for ip: UInt32) -> String {
+        "fdb8:40ae:546c:\(String(ip >> 16, radix: 16)):"
+    }
+
+    /// Called at creation and on policy changes. Never take over another tunnel's address.
     public var freeAddress: String? { freeAddress(excluding: nil) }
 
     func freeAddress(excluding previous: String?) -> String? {
         ["198.18.0.1", "198.19.254.1", "203.0.113.1", "192.0.2.1"].first { candidate in
             guard candidate != previous, let ip = IPv4.parse(candidate) else { return false }
+            let prefix6 = Self.ipv6Prefix(for: ip)
             return !addresses.contains { item in
+                if item.address.hasPrefix(prefix6) { return true }
                 guard let other = IPv4.parse(item.address) else { return false }
                 let bits = max(0, min(30, item.prefix))
                 return (ip ^ other) >> (32 - bits) == 0

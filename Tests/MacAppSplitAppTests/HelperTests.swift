@@ -47,6 +47,7 @@ final class HelperTests: XCTestCase {
         }
 
         do {
+            print("Testing the authorized session, exclusive lock and explicit stop")
             let channel = try start()
             XCTAssertEqual(try channel.receive(Greeting.self), .ready)
             let duplicate = try start()
@@ -57,6 +58,7 @@ final class HelperTests: XCTestCase {
         }
         try expectCleanup()
         do {
+            print("Testing rejection of altered engine bytes")
             let channel = try start()
             XCTAssertEqual(try channel.receive(Greeting.self), .ready)
             var corrupt = bytes
@@ -66,6 +68,7 @@ final class HelperTests: XCTestCase {
         }
         try expectCleanup()
         do {
+            print("Testing rejection without a verified Tailscale exit")
             let channel = try start()
             XCTAssertEqual(try channel.receive(Greeting.self), .ready)
             try channel.sendEngine(bytes)
@@ -74,6 +77,7 @@ final class HelperTests: XCTestCase {
         }
         try expectCleanup()
         do {
+            print("Testing cleanup after disconnection")
             let channel = try start()
             XCTAssertEqual(try channel.receive(Greeting.self), .ready)
             try channel.sendEngine(bytes)
