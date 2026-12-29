@@ -3,7 +3,13 @@ import SwiftUI
 import MacAppSplitCore
 import MacAppSplitDesktop
 
-private let accent = Color(red: 0.02, green: 0.51, blue: 0.48)
+private let controlTint = Color(red: 0.0, green: 0.46, blue: 0.43)
+private let accent = Color(nsColor: NSColor(name: nil) { appearance in
+    if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+        return NSColor(srgbRed: 0.37, green: 0.84, blue: 0.76, alpha: 1)
+    }
+    return NSColor(srgbRed: 0, green: 0.43, blue: 0.40, alpha: 1)
+})
 
 struct MainView: View {
     @ObservedObject var model: AppModel
@@ -148,7 +154,8 @@ private struct RouteHeader: View {
                         .font(.callout.weight(.medium)).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle)
                 }
-                Text(model.heading).font(.system(size: 21, weight: .semibold)).lineLimit(1)
+                Text(model.heading).font(.system(size: 21, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.86)
                 Text(model.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -159,7 +166,7 @@ private struct RouteHeader: View {
             .disabled(!model.ready)
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .tint(model.running ? Color(nsColor: .systemGray) : accent)
+            .tint(model.running ? Color(nsColor: .systemGray) : controlTint)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 21)
@@ -174,7 +181,7 @@ private struct AppRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Group {
+            ZStack {
                 if let icon {
                     Image(nsImage: icon).resizable().interpolation(.high)
                 } else {
@@ -202,7 +209,7 @@ private struct AppRow: View {
                 .font(.callout.weight(selected ? .medium : .regular))
                 .foregroundStyle(selected ? accent : Color(nsColor: .secondaryLabelColor))
             Toggle(L("Напрямую", "Direct") + " · " + app.name, isOn: $selected)
-                .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(controlTint)
         }
         .padding(.horizontal, 14)
         .frame(height: 58)

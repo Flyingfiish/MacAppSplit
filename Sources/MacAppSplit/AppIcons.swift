@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -24,9 +25,10 @@ actor AppIcons {
         let resources = bundle.bundleURL.appendingPathComponent("Contents/Resources", isDirectory: true)
         let info = bundle.infoDictionary
         let names = [info?["CFBundleIconFile"] as? String, info?["CFBundleIconName"] as? String, "AppIcon"]
+        var tried = Set<URL>()
         for name in names.compactMap({ $0 }) {
             guard !Task.isCancelled, let file = Self.iconFile(name, in: resources),
-                  let data = Self.decode(file) else { continue }
+                  tried.insert(file).inserted, let data = Self.decode(file) else { continue }
             cache.setObject(data as NSData, forKey: key, cost: data.count)
             return data
         }
@@ -52,23 +54,39 @@ actor AppIcons {
               let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let count = CGImageSourceGetCount(source)
         guard (1...64).contains(count) else { return nil }
-        var best = 0
-        var distance = Int.max
+        var choices = [(index: Int, distance: Int)]()
         for index in 0..<count {
             let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [String: Any]
             guard let size = properties?[kCGImagePropertyPixelWidth as String] as? Int,
                   (1...4096).contains(size) else { continue }
             let delta = size >= 72 ? size - 72 : 4096 - size
-            if delta < distance { best = index; distance = delta }
+            choices.append((index, delta))
         }
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                        kCGImageSourceThumbnailMaxPixelSize: 96]
-        let output = NSMutableData()
-        guard distance < Int.max,
-              let image = CGImageSourceCreateThumbnailAtIndex(source, best, options as CFDictionary),
-              let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil)
-        else { return nil }
-        CGImageDestinationAddImage(destination, image, nil)
-        return CGImageDestinationFinalize(destination) ? output as Data : nil
+        for choice in choices.sorted(by: { $0.distance < $1.distance }).prefix(4) {
+            let output = NSMutableData()
+            guard let image = CGImageSourceCreateThumbnailAtIndex(source, choice.index, options as CFDictionary),
+                  hasArtwork(image),
+                  let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil)
+            else { continue }
+            CGImageDestinationAddImage(destination, image, nil)
+            if CGImageDestinationFinalize(destination) { return output as Data }
+        }
+        return nil
+    }
+
+    // Some bundles ship transparent placeholders alongside their actual artwork.
+    static func hasArtwork(_ image: CGImage) -> Bool {
+        let bounds = CGRect(x: 0, y: 0, width: 8, height: 8)
+        guard let context = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8,
+                                      bytesPerRow: 32, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let pixels = context.data else { return false }
+        context.clear(bounds)
+        context.draw(image, in: bounds)
+        return withExtendedLifetime(context) {
+            UnsafeRawBufferPointer(start: pixels, count: 256).contains { $0 > 32 }
+        }
     }
 }

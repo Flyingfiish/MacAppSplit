@@ -7,6 +7,18 @@ import MacAppSplitDesktop
 @testable import MacAppSplit
 
 final class AppTests: XCTestCase {
+    func testTransparentIconFallsBackToInitial() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8,
+                                             bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let bounds = CGRect(x: 0, y: 0, width: 16, height: 16)
+        context.clear(bounds)
+        XCTAssertFalse(AppIcons.hasArtwork(try XCTUnwrap(context.makeImage())))
+        context.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
+        context.fill(bounds)
+        XCTAssertTrue(AppIcons.hasArtwork(try XCTUnwrap(context.makeImage())))
+    }
+
     @MainActor
     func testBundleIconIsLocalAndBounded() async throws {
         let fm = FileManager.default

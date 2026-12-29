@@ -69,7 +69,8 @@ private final class PreviewDelegate: NSObject, NSApplicationDelegate {
             window.contentView = view
             window.center()
             logPreview("Showing the window")
-            window.orderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
             defer { window.close() }
             logPreview("Waiting for \(name) layout")
             try await Task.sleep(for: .milliseconds(500))

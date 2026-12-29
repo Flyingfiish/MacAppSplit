@@ -43,7 +43,7 @@ extension AppModel {
         if syncing { return L("Применяю правила…", "Applying rules…") }
         switch state {
         case .active: return L("Исключения включены", "Exceptions enabled")
-        case .blocked: return L("Трафик заблокирован", "Captured traffic blocked")
+        case .blocked: return L("Трафик туннеля заблокирован", "Captured traffic blocked")
         case .failed: return L("Сеанс прерван", "Session interrupted")
         case .stopped:
             if reading == nil { return L("Проверяю Tailscale…", "Checking Tailscale…") }
