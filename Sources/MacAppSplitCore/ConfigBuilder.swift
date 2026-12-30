@@ -67,7 +67,7 @@ enum ConfigBuilder {
             rules.append(["inbound": ["tun-in"], "action": "reject"])
         }
         route["rules"] = .array(rules)
-        return Configuration(state: state, json: [
+        return Configuration(state: state, bindings: network.bindings(tunnel: tunnel), json: [
             "log": ["disabled": true],
             "inbounds": .array([inbound]), "outbounds": .array(outbounds),
             "route": .object(route)

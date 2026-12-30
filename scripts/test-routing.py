@@ -69,7 +69,8 @@ def check_clients(work, client, listen, other_user, *interfaces):
                              (APP + ".old", "exit"), ("Other.app", "exit")]:
         path = work / bundle / "Contents" / "MacOS" / "TestClient"
         path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(client, path)
+        if not path.exists():
+            shutil.copy(client, path)
         for protocol in ("tcp", "udp"):
             actual = subprocess.run([str(path), protocol, str(listen), *interfaces], capture_output=True,
                                     text=True, timeout=6)
@@ -89,8 +90,12 @@ def run_test(work, client, policy, other_user, tun):
         data = fixture(json.loads(policy.read_text()), work, physical, tunnel, listen)
         if tun:
             from isolated_tun import isolated_tunnel
-            with isolated_tunnel(data, work) as interface:
-                check_clients(work, client, listen, other_user, interface)
+            # Simulate the worker and TUN replacement while keeping the clients and
+            # destination servers alive. No power events or global routes on the runner.
+            for phase in ("initial", "rebuilt"):
+                print(f"Testing {phase} worker and isolated tunnel", flush=True)
+                with isolated_tunnel(data, work, phase == "rebuilt") as interface:
+                    check_clients(work, client, listen, other_user, interface, phase)
             return
         if other_user:
             for rule in data["route"]["rules"]:

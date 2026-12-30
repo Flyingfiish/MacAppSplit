@@ -86,7 +86,13 @@ int mas_connect(const char *path, uid_t uid, pid_t pid) {
 
 static int64_t millis(void) {
     struct timespec t;
+#ifdef __APPLE__
+    // Both peers are suspended during sleep. Darwin's CLOCK_MONOTONIC includes
+    // that time, CLOCK_UPTIME_RAW counts only time the machine is awake.
+    clock_gettime(CLOCK_UPTIME_RAW, &t);
+#else
     clock_gettime(CLOCK_MONOTONIC, &t);
+#endif
     return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
@@ -96,8 +102,10 @@ static int ready(int fd, short events, int64_t end) {
         int64_t left = end - millis();
         if (left <= 0) { errno = ETIMEDOUT; return -1; }
         int n = poll(&s, 1, (int)left);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) { if (!n) errno = ETIMEDOUT; return -1; }
+        // The kernel wait can end before the awake-time deadline on resume.
+        // Recheck the same deadline, including after a partial frame or EINTR.
+        if (n == 0 || (n < 0 && errno == EINTR)) continue;
+        if (n < 0) return -1;
         if (!(s.revents & events)) { errno = ECONNRESET; return -1; }
         return 0;
     }

@@ -3,10 +3,12 @@ import Foundation
 public struct RoutingRequest: Codable, Equatable, Sendable {
     public let identity: ExitIdentity?
     public let applications: [String]
+    public let rebuildTunnel: Bool
 
-    public init(identity: ExitIdentity?, applications: [String]) {
+    public init(identity: ExitIdentity?, applications: [String], rebuildTunnel: Bool = false) {
         self.identity = identity
         self.applications = applications
+        self.rebuildTunnel = rebuildTunnel
     }
 }
 
@@ -56,18 +58,28 @@ public struct Session: Sendable {
     /// Alternate free subnets on reload. The new utun address provides a local acknowledgement
     /// without a probe, a controller port or a readable log. Keep the same address on a heartbeat.
     public mutating func update(_ request: RoutingRequest, network: NetworkState,
-                                previous: Configuration?) throws -> Configuration? {
+                                previous: Configuration?, workerRunning: Bool = true) throws -> EngineChange? {
         let next = try evaluate(request, network: network)
-        guard let previous else { return next }
-        guard next != previous else { return nil }
+        guard let previous else { return EngineChange(configuration: next, restart: false) }
+        // A live process and an unchanged policy do not prove the old TUN still routes
+        // after sleep. Always evaluate the pinned identity before choosing a replacement.
+        let restart = request.rebuildTunnel || !workerRunning || !network.hasTunnel(address: address)
+            || next.bindings != previous.bindings
+        guard restart || next != previous else { return nil }
         guard let ip = network.freeAddress(excluding: address) else { throw SessionFailure.noAddress }
         address = ip
-        return try evaluate(request, network: network)
+        return try EngineChange(configuration: evaluate(request, network: network), restart: restart)
     }
+}
+
+public struct EngineChange: Equatable, Sendable {
+    public let configuration: Configuration
+    public let restart: Bool
 }
 
 public struct Configuration: Equatable, Sendable {
     public let state: SessionState
+    let bindings: Set<InterfaceAddress>
     public let json: JSONValue
 }
 

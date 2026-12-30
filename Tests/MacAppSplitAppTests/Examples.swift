@@ -7,7 +7,8 @@ import MacAppSplitDesktop
 #endif
 
 @MainActor
-func exampleModel(_ state: SessionState = .stopped, preferences: UserDefaults) -> AppModel {
+func exampleModel(_ state: SessionState = .stopped, preferences: UserDefaults,
+                  client: any SessionServicing = SessionClient(), notifications: NotificationCenter? = nil) -> AppModel {
     let examples = [
         ("Books", "com.apple.iBooksX"), ("Calendar", "com.apple.iCal"),
         ("FaceTime", "com.apple.FaceTime"), ("Mail", "com.apple.mail"),
@@ -23,6 +24,6 @@ func exampleModel(_ state: SessionState = .stopped, preferences: UserDefaults) -
                                routedInterfaces: ["en0"])
     return AppModel(testApps: examples, selection: selected,
                     reading: .init(status: .connected(id, "home-gateway"), network: network),
-                    session: state, preferences: preferences)
+                    session: state, preferences: preferences, client: client, notifications: notifications)
 }
 #endif

@@ -11,6 +11,8 @@ python3 scripts/test-bootstrap.py "$cache"
 cc -Wall -Wextra -Werror -I Sources/LocalChannel/include Sources/LocalChannel/Channel.c \
     scripts/test-channel.c -o "$cache/test-channel"
 "$cache/test-channel"
+cc -Wall -Wextra -Werror -I Sources/LocalChannel/include scripts/test-channel-sleep.c -o "$cache/test-channel-sleep"
+"$cache/test-channel-sleep"
 case "$(uname -s)-$(uname -m)" in
     Darwin-arm64)  prepare_engine darwin-arm64 ;;
     Darwin-x86_64) prepare_engine darwin-amd64 ;;

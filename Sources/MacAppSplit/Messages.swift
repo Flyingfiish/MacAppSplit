@@ -40,6 +40,7 @@ extension SessionFailure {
 extension AppModel {
     var heading: String {
         if busy { return running ? L("Остановка…", "Stopping…") : L("Запуск…", "Starting…") }
+        if recovering && !blocked { return L("Восстанавливаю соединение…", "Restoring connection…") }
         if syncing { return L("Применяю правила…", "Applying rules…") }
         switch state {
         case .active: return L("Исключения включены", "Exceptions enabled")
@@ -56,7 +57,19 @@ extension AppModel {
         if busy && !running {
             return L("Разреши macOS создать временный туннель.", "Allow macOS to create a temporary tunnel.")
         }
-        if blocked {
+        if blocked, let reading {
+            if reading.network.physical == nil {
+                return L("Жду подключения к Wi-Fi или Ethernet.", "Waiting for Wi-Fi or Ethernet.")
+            }
+            if reading.status == .offline {
+                return L("Жду, пока выбранный Exit Node вернётся в сеть.", "Waiting for the selected exit node to come online.")
+            }
+            if reading.status == .disconnected || reading.status == .unavailable {
+                return L("Жду подключения Tailscale.", "Waiting for Tailscale to reconnect.")
+            }
+            if reading.status.identity != nil && !reading.ready {
+                return L("Жду восстановления туннеля Tailscale.", "Waiting for the Tailscale tunnel.")
+            }
             return L("Верни прежний Exit Node или останови сеанс и выбери другой.",
                      "Restore the original exit or stop the session to use another.")
         }

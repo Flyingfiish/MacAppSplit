@@ -15,7 +15,8 @@ final class ChannelTests: XCTestCase {
 
     func testAuthenticatedSingleUseConnection() throws {
         let endpoint = try SessionListener()
-        let request = Command.apply(RoutingRequest(identity: nil, applications: ["/Applications/Тест.app"]))
+        let request = Command.apply(RoutingRequest(identity: nil, applications: ["/Applications/Тест.app"],
+                                                   rebuildTunnel: true))
         let client = startClient(path: endpoint.path) { path in
             let channel = try SessionChannel(path: path, owner: getuid(), pid: getpid())
             try channel.send(request)

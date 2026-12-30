@@ -133,34 +133,125 @@ final class ConfigTests: XCTestCase {
 
     func testHeartbeatsKeepConnectionsAndPolicyChangesRequireNewTunnel() throws {
         var session = try session()
-        let current = try XCTUnwrap(session.update(start, network: active, previous: nil))
+        let current = try XCTUnwrap(session.update(start, network: active, previous: nil)).configuration
         let initialIP = session.address
         let first = InterfaceAddress("utun33", initialIP, prefix: 30)
         let running = NetworkState(addresses: [first, local, tail], routedInterfaces: ["utun33", "en0"])
         XCTAssertNil(try session.update(start, network: running, previous: current))
         XCTAssertEqual(session.address, initialIP)
         let paused = RoutingRequest(identity: nil, applications: [application])
-        let blocked = try XCTUnwrap(session.update(paused, network: running, previous: current))
+        let blocked = try XCTUnwrap(session.update(paused, network: running, previous: current)).configuration
         XCTAssertEqual(blocked.state, .blocked)
         XCTAssertNotEqual(initialIP, session.address)
         let second = InterfaceAddress("utun34", session.address, prefix: 30)
         let restored = NetworkState(addresses: [second, local, tail], routedInterfaces: ["en0"])
         XCTAssertNil(try session.update(paused, network: restored, previous: blocked))
-        let resumed = try XCTUnwrap(session.update(start, network: restored, previous: blocked))
+        let resumed = try XCTUnwrap(session.update(start, network: restored, previous: blocked)).configuration
         XCTAssertEqual(resumed, current)
         XCTAssertEqual(session.address, initialIP)
     }
 
     func testPhysicalHandoverUpdatesTheBoundRoute() throws {
         var session = try session()
-        let initial = try XCTUnwrap(session.update(start, network: active, previous: nil))
+        let initial = try XCTUnwrap(session.update(start, network: active, previous: nil)).configuration
         let alt = InterfaceAddress("en7", "172.20.1.23", prefix: 24)
         let network = NetworkState(addresses: [local, alt, tail], routedInterfaces: ["en7", "en0"])
-        let updated = try XCTUnwrap(session.update(start, network: network, previous: initial))
+        let updated = try XCTUnwrap(session.update(start, network: network, previous: initial)).configuration
         XCTAssertEqual(updated.state, .active(tunnel: "utun21", physical: "en7"))
         let routes = try XCTUnwrap(updated.json["outbounds"]?.values)
         XCTAssertEqual(routes.first?["bind_interface"], "en7")
         XCTAssertEqual(routes.last?["bind_interface"], "utun21")
+    }
+
+    private func live(_ session: Session, wifi: InterfaceAddress = local,
+                      vpn: InterfaceAddress = tail) -> NetworkState {
+        NetworkState(addresses: [wifi, vpn, .init("utun33", session.address, prefix: 30)],
+                     routedInterfaces: ["en0"])
+    }
+
+    func testWakeRebuildsUnchangedTunnelExactlyOnce() throws {
+        var session = try session()
+        let initial = try session.evaluate(start, network: active)
+        let address = session.address
+        let wake = RoutingRequest(identity: identity, applications: [application], rebuildTunnel: true)
+        let before = live(session)
+        let change = try XCTUnwrap(session.update(wake, network: before, previous: initial))
+        XCTAssertTrue(change.restart)
+        XCTAssertNotEqual(address, session.address)
+        XCTAssertEqual(change.configuration.state, initial.state)
+        XCTAssertEqual(change.configuration.json["route"], initial.json["route"])
+        XCTAssertEqual(change.configuration.json["outbounds"], initial.json["outbounds"])
+        let after = live(session)
+        XCTAssertNil(try session.update(start, network: after, previous: change.configuration))
+        let edit = RoutingRequest(identity: identity, applications: [])
+        let selection = try XCTUnwrap(session.update(edit, network: after, previous: change.configuration))
+        XCTAssertFalse(selection.restart)
+    }
+
+    func testLostWorkerTunnelAndReusedInterfaceNamesAreRebuilt() throws {
+        for scenario in 0..<4 {
+            var session = try session()
+            let previous = try session.evaluate(start, network: active)
+            let address = session.address
+            let network: NetworkState
+            switch scenario {
+            case 0: network = live(session) // worker exited, address still visible
+            case 1: network = active // worker alive, TUN disappeared
+            case 2: network = live(session, wifi: .init("en0", "192.168.11.99", prefix: 24))
+            default: network = live(session, vpn: .init("utun21", identity.address, index: 55))
+            }
+            let change = try XCTUnwrap(session.update(start, network: network, previous: previous,
+                                                     workerRunning: scenario != 0))
+            XCTAssertTrue(change.restart)
+            XCTAssertNotEqual(session.address, address)
+            XCTAssertEqual(change.configuration.state, previous.state)
+            XCTAssertEqual(change.configuration.json["outbounds"], previous.json["outbounds"])
+        }
+    }
+
+    func testWakeDoesNotReauthorizeADifferentExitOrDevice() throws {
+        let other = ExitIdentity(localID: identity.localID, exitID: "different", address: identity.address)
+        let device = ExitIdentity(localID: "different", exitID: identity.exitID, address: identity.address)
+        let renumbered = ExitIdentity(localID: identity.localID, exitID: identity.exitID, address: "100.72.0.6")
+        for id in [nil, other, device, renumbered] {
+            var session = try session()
+            let previous = try session.evaluate(start, network: active)
+            let wake = RoutingRequest(identity: id, applications: [application], rebuildTunnel: true)
+            let before = live(session, vpn: .init("utun21", id?.address ?? tail.address))
+            let change = try XCTUnwrap(session.update(wake, network: before, previous: previous))
+            XCTAssertTrue(change.restart)
+            let blocked = change.configuration
+            XCTAssertEqual(blocked.state, .blocked)
+            XCTAssertNil(blocked.json["route"]?["final"])
+            XCTAssertEqual(blocked.json["route"]?["rules"]?.values.last,
+                           ["inbound": ["tun-in"], "action": "reject"])
+            XCTAssertFalse(String(decoding: try blocked.json.encoded(), as: UTF8.self).contains("Browse"))
+            let waiting = RoutingRequest(identity: id, applications: [application])
+            let during = live(session)
+            XCTAssertNil(try session.update(waiting, network: during, previous: blocked))
+            let back = live(session, vpn: .init("utun11", tail.address))
+            let restored = try XCTUnwrap(session.update(start, network: back, previous: blocked))
+            XCTAssertTrue(restored.restart)
+            XCTAssertEqual(restored.configuration.state, .active(tunnel: "utun11", physical: "en0"))
+            XCTAssertEqual(restored.configuration.json["route"], previous.json["route"])
+        }
+    }
+
+    func testWakeWithDelayedWiFiAndNoExitBlocksUntilBothReturn() throws {
+        var session = try session()
+        let previous = try session.evaluate(start, network: active)
+        let wake = RoutingRequest(identity: nil, applications: [application], rebuildTunnel: true)
+        let offline = try XCTUnwrap(session.update(wake, network: none, previous: previous)).configuration
+        XCTAssertEqual(offline.state, .blocked)
+        XCTAssertEqual(offline.json["outbounds"], [])
+        let wifiOnly = NetworkState(addresses: [local, .init("utun33", session.address)], routedInterfaces: ["en0"])
+        let waiting = try XCTUnwrap(session.update(start, network: wifiOnly, previous: offline)).configuration
+        XCTAssertEqual(waiting.state, .blocked)
+        XCTAssertNil(waiting.json["route"]?["final"])
+        let restored = live(session)
+        let resumed = try XCTUnwrap(session.update(start, network: restored, previous: waiting)).configuration
+        XCTAssertEqual(resumed.state, previous.state)
+        XCTAssertEqual(resumed.json["route"], previous.json["route"])
     }
 
     func testClearSelectionDoesNotCreateCatchAllDirectRule() throws {

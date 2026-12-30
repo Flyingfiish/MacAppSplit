@@ -15,6 +15,14 @@ Choose which Mac apps connect directly while you use an exit node in the officia
 3. Choose apps for direct access. Click **Enable** and approve the macOS session prompt. Check the addresses seen by your own server with two browsers.
 4. Close the window to keep the menu bar control. **Stop** or quit with ⌘Q to return routing to macOS and Tailscale.
 
+## After sleep
+
+Starting with 0.1.1, a running session rebuilds its tunnel a few seconds after wake, even with the window closed. It keeps your app selection and original exit node. Allow time for Wi-Fi and Tailscale to reconnect. Existing connections may break.
+
+If exceptions are enabled but connections still fail, choose **Restore Connection** in the MacAppSplit menu bar item. If captured traffic is blocked, open the window to check the reason and restore the original exit in Tailscale. Start a new session to use a different exit.
+
+To update, stop the session, quit with ⌘Q and replace the app in /Applications. Your selection is preserved.
+
 ## Build locally
 
 Use a current Xcode installation with Swift 6 and Python 3. No account or signing key is needed to build locally.

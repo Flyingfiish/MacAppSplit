@@ -91,12 +91,17 @@ struct Refresh: Sendable {
     let state: SessionState
 }
 
+protocol SessionServicing: Actor {
+    func refresh(apps: [String], activating identity: ExitIdentity?, rebuildTunnel: Bool) -> Refresh
+    func stop() -> SessionState
+}
+
 /// Serial ownership keeps CLI, socket I/O, engine validation and authorization off the UI thread.
-actor SessionClient {
+actor SessionClient: SessionServicing {
     private var channel: SessionChannel?
     private var original: TailscaleStatus?
 
-    func refresh(apps: [String], activating identity: ExitIdentity? = nil) -> Refresh {
+    func refresh(apps: [String], activating identity: ExitIdentity?, rebuildTunnel: Bool) -> Refresh {
         if let identity {
             do {
                 guard channel == nil else { throw SessionFailure.busy }
@@ -113,13 +118,14 @@ actor SessionClient {
             original = now.status
             return sync(reading: now, apps: apps)
         }
-        return sync(reading: .local(previous: original), apps: apps)
+        return sync(reading: .local(previous: original), apps: apps, rebuildTunnel: rebuildTunnel)
     }
 
-    private func sync(reading: Reading, apps: [String]) -> Refresh {
+    private func sync(reading: Reading, apps: [String], rebuildTunnel: Bool = false) -> Refresh {
         guard let connection = channel else { return .init(reading: reading, state: .stopped) }
         do {
-            let request = RoutingRequest(identity: reading.status.identity, applications: apps)
+            let request = RoutingRequest(identity: reading.status.identity, applications: apps,
+                                         rebuildTunnel: rebuildTunnel)
             try connection.send(Command.apply(request))
             let state = try connection.receive(SessionState.self)
             if case .failed = state { channel = nil; original = nil }

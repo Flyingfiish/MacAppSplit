@@ -74,14 +74,19 @@ final class Engine {
     }
 
     func apply(_ request: RoutingRequest, session: inout Session, network: NetworkState) throws -> SessionState {
-        if let worker {
-            guard worker.isRunning, network.hasTunnel(address: session.address) else { throw SessionFailure.engine }
-        }
-        guard let next = try session.update(request, network: network, previous: previous) else {
+        guard let change = try session.update(request, network: network, previous: previous,
+                                             workerRunning: worker?.isRunning == true) else {
             guard let previous else { throw SessionFailure.engine }
             return previous.state
         }
+        let next = change.configuration
+        // Validate before touching the old worker. A rebuild drops stale sockets, cached
+        // interface indices and routes but preserves the session grant and pinned exit.
         try check(next)
+        if change.restart, let worker {
+            stop(worker)
+            self.worker = nil
+        }
         if let worker {
             guard worker.isRunning, kill(worker.processIdentifier, SIGHUP) == 0 else { throw SessionFailure.engine }
         } else {

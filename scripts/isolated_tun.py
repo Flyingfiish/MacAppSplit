@@ -40,7 +40,7 @@ def route(address):
 
 
 @contextmanager
-def isolated_tunnel(data, directory):
+def isolated_tunnel(data, directory, after_wake):
     required = {
         "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
         "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main",
@@ -49,12 +49,13 @@ def isolated_tunnel(data, directory):
     if sys.platform != "darwin" or any(os.getenv(k) != v for k, v in required.items()):
         raise RuntimeError("The isolated tunnel test is limited to a manually requested hosted macOS job")
     before = route("default")
-    peer = "198.18.221.2"
+    local, peer = (("198.18.221.5", "198.18.221.6") if after_wake
+                   else ("198.18.221.1", "198.18.221.2"))
     original = route(peer)
     if original.get("destination") != "default" or "interface" not in before:
         raise RuntimeError("The benchmark subnet is already in use")
     # Only the point-to-point /30 itself. Darwin's address setup creates its connected route.
-    data["inbounds"] = [dict(type="tun", tag="tun-in", stack="gvisor", address=["198.18.221.1/30"],
+    data["inbounds"] = [dict(type="tun", tag="tun-in", stack="gvisor", address=[local + "/30"],
                              mtu=1400, dns_mode="disabled", auto_route=False, strict_route=False)]
     for output in data["outbounds"]:
         if output != {"type": "direct", "tag": output["tag"], "bind_interface": "lo0"}:
@@ -78,7 +79,7 @@ def isolated_tunnel(data, directory):
             interface = route(peer).get("interface", "")
             if re.fullmatch(r"utun[0-9]+", interface):
                 info = subprocess.check_output(["/sbin/ifconfig", interface], text=True, timeout=4)
-                if "inet 198.18.221.1 " in info:
+                if f"inet {local} " in info:
                     break
             time.sleep(0.1)
         else:

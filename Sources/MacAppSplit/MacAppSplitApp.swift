@@ -19,9 +19,6 @@ struct MacAppSplitApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     if model.reading != nil { model.refresh() }
                 }
-                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
-                    if model.running { model.refresh() }
-                }
         }
         .defaultSize(width: 710, height: 650)
         .windowResizability(.contentMinSize)
@@ -65,6 +62,10 @@ private struct TrayMenu: View {
             model.toggle()
         }
         .disabled(!model.ready)
+        if model.running {
+            Button(L("Восстановить соединение", "Restore Connection")) { model.restoreConnection() }
+                .disabled(model.busy || model.recovering)
+        }
         Button(L("Открыть MacAppSplit", "Open MacAppSplit")) {
             showWindow()
             model.refresh()

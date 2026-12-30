@@ -16,15 +16,17 @@ enum IPv4 {
     }
 }
 
-public struct InterfaceAddress: Equatable, Sendable {
+public struct InterfaceAddress: Hashable, Sendable {
     public let name: String
     public let address: String
     public let prefix: Int
+    public let index: UInt32
 
-    public init(_ name: String, _ address: String, prefix: Int = 32) {
+    public init(_ name: String, _ address: String, prefix: Int = 32, index: UInt32 = 0) {
         self.name = name
         self.address = address
         self.prefix = prefix
+        self.index = index
     }
 }
 
@@ -57,6 +59,14 @@ public struct NetworkState: Equatable, Sendable {
 
     public func hasTunnel(address: String) -> Bool {
         addresses.contains { $0.address == address && Self.interface($0.name, prefix: "utun") }
+    }
+
+    // Darwin can reuse a utun name or move en0 onto a new network without
+    // changing the generated rules. Ignore our own TUN and temporary IPv6 addresses.
+    func bindings(tunnel: String?) -> Set<InterfaceAddress> {
+        Set(addresses.filter {
+            ($0.name == physical || $0.name == tunnel) && IPv4.parse($0.address) != nil
+        })
     }
 
     func hasIPv6(_ name: String, tailscale: Bool) -> Bool {
@@ -118,7 +128,7 @@ public struct NetworkState: Equatable, Sendable {
                 prefix = 128
             } else { continue }
             let text = buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
-            addresses.append(InterfaceAddress(name, text, prefix: prefix))
+            addresses.append(InterfaceAddress(name, text, prefix: prefix, index: if_nametoindex(item.ifa_name)))
         }
         return Self(addresses: addresses, routedInterfaces: routedInterfaces())
     }
